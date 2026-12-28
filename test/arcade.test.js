@@ -8,7 +8,7 @@ import { newRun, step } from '../src/physics.js'
 test('every bonus cabinet has a game and a distinct route', () => {
   assert.equal(new Set(machines.map((m) => m.id)).size, machines.length)
   for (const m of machines) {
-    if (m.id === 'wipeout' || m.id === 'dylan') continue
+    if (['wipeout', 'dylan', 'ledge'].includes(m.id)) continue
     const game = createBonus(m, () => {})
     game.press(160)
     game.key('Space', true)

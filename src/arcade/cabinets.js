@@ -10,7 +10,7 @@ const catalog = [
   ['PULSE', '#ad73ff', '#7833b4', 'beat'],
   ['FROST', '#4caaff', '#2447a1', 'catch'],
   ['ASTRO', '#f34997', '#aa275a', 'orbit'],
-  ['BLAZE', '#ff4958', '#ab2342', 'catch'],
+  ['LEDGE', '#b5f06a', '#47823f', 'ledge'],
   ['RUSH', '#49c9ff', '#234da6', 'race'],
   ['PRISM', '#ffae34', '#af4830', 'stack'],
   ['NOVA', '#8e65ff', '#4d32a0', 'beat'],
@@ -64,6 +64,31 @@ function monitor(c, m, t) {
     c.fillRect(7, 14 + Math.sin(t * 3) * 4, 8, 2)
     c.fillStyle = 'white'
     c.fillRect(14, 12.5 + Math.sin(t * 3) * 4, 5, 5)
+  } else if (type === 'ledge') {
+    c.fillStyle = gradient(c, 0, 34, [
+      [0, '#2b2270'],
+      [0.5, '#f59a94'],
+      [1, '#7d52a8'],
+    ])
+    c.fillRect(0, 0, 50, 34)
+    // The runner stays put while the blocks scroll under each hop.
+    const beat = (t * 1.1) % 1
+    for (let i = -1; i < 3; i++) {
+      const x = 12 + (i - beat) * 24
+      c.fillStyle = '#64458c'
+      c.fillRect(x, 25, 14, 9)
+      c.fillStyle = a
+      c.fillRect(x, 24, 14, 3)
+    }
+    const y = 24 - Math.max(0, Math.sin((beat - 0.15) * Math.PI * 1.4)) * 12
+    c.fillStyle = '#ff5470'
+    c.fillRect(10, y - 7 + Math.sin(t * 14), 6, 2)
+    c.fillStyle = '#6a3d2e'
+    c.fillRect(16, y - 11, 5, 4)
+    c.fillStyle = '#fff3d6'
+    c.fillRect(16, y - 7, 5, 4)
+    c.fillStyle = '#3b4fae'
+    c.fillRect(16, y - 3, 5, 3)
   } else if (type === 'dylan') {
     light(c, 25, 17, 23, '#1581e4', 0.75)
     text(c, '?', 25, 18 + Math.sin(t * 3), 20, a)

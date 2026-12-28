@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHunt } from '../src/arcade/tokens.js'
 import { createCat } from '../src/arcade/guests.js'
-import { hall, route, walkable, walk, createCamera, coins, bounds } from '../src/arcade/world.js'
+import { hall, route, walkable, walk, createCamera, coins, bounds, stations } from '../src/arcade/world.js'
 import { machines } from '../src/arcade/cabinets.js'
 
 const start = { x: hall.w / 2, y: hall.spawn }
@@ -38,7 +38,7 @@ test('the cat stays on screen by the outer cabinets and follows the player', () 
 })
 
 test('every coin and every cabinet is reachable from every other stop without crossing furniture', () => {
-  const stops = [start, ...coins, ...machines.map((m) => ({ x: m.x, y: m.y + 23 }))]
+  const stops = [start, ...coins, ...stations.map((m) => ({ x: m.x, y: m.y + 23 }))]
   for (const from of stops)
     for (const to of stops) {
       const path = route(from, to)

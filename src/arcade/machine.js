@@ -2,9 +2,9 @@ import { createBonus } from '../games/bonus.js'
 import { createDylan } from '../games/dylan.js'
 import { light } from './art.js'
 
-export function createMachine(m, canvas, note) {
+export function createMachine(m, canvas, note, scores) {
   const c = canvas.getContext('2d')
-  const game = m.id === 'dylan' ? createDylan({ note }) : createBonus(m, note)
+  const game = m.id === 'dylan' ? createDylan({ note }) : createBonus(m, note, scores)
   let time = 0
   function geometry() {
     const scale = Math.min(canvas.width / 330, canvas.height / 310)

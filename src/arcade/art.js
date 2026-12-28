@@ -96,59 +96,30 @@ export function sign(c, x, y, s) {
   c.restore()
 }
 
-const kid = [
-  '.....kkkkkkkk.....',
-  '....krrrrrrrrk....',
-  '...krhhrrrrrrrk...',
-  '...krhrrrrwrrrk...',
-  '...krrrrrrwrrrk...',
-  '..krrrdddddddddk..',
-  '..kbddrrrrrrrrrrk.',
-  '..kbbbssssssssk...',
-  '..kbbskswsskssk...',
-  '..ksssksssskskk...',
-  '...ksssssssssksk..',
-  '...kksssoossskk...',
+// Below the head. The head and colours come from the player's look.
+const torso = [
   '....kbbbbbbbk.....',
-  '...kbbrrwwrbbk....',
-  '..kbbbrwwwwrbbk...',
-  '..kttbrwwwwrbtk...',
-  '..ksskbrrrrbkssk..',
+  '...kbbeewwebbk....',
+  '..kbbbewwwwebbk...',
+  '..kttbewwwwebtk...',
+  '..ksskbeeeebkssk..',
   '...kkkbbbbbbkkk...',
+]
+const torsoBack = [
+  '....kbbbbbbbk.....',
+  '...kbbeeeeebbk....',
+  '..kbbewwwwwebbk...',
+  '..ktbewewewebtk...',
+  '..ksskewwwekssk...',
+  '...kkkeeeeekkk....',
+]
+const legs = [
   '.....knnnnnnk.....',
   '.....knnkknnk.....',
-  '....kwwwkkwwwk....',
+  '....kqqqkkqqqk....',
   '....kkkkkkkkkk....',
 ]
-const back = [
-  ...kid.slice(0, 5),
-  '..krrrddddddddk...',
-  '..kbddkkkkkkddk...',
-  '..kbbbbbttbbbbk...',
-  '..ksbbbbbbbbbsk...',
-  '..kssbbbbbbbssk...',
-  '...kbbbbbbbbbk....',
-  '....kkkkkkkkk.....',
-  '....kbbbbbbbk.....',
-  '...kbbrrrrrbbk....',
-  '..kbbrwwwwwrbbk...',
-  '..ktbrwrwrwrbtk...',
-  '..ksskrwwwrkssk...',
-  '...kkkrrrrrkkk....',
-]
-const colors = {
-  k: '#09061d',
-  b: '#343192',
-  n: '#242051',
-  r: '#ff304f',
-  d: '#a11648',
-  s: '#ffbf85',
-  h: '#ff8898',
-  t: '#59cbff',
-  w: '#fff8eb',
-  o: '#c96757',
-}
-export function character(c, p, time, crowned) {
+export function character(c, p, time, crowned, { head, back, colors }) {
   const stride = p.walking ? Math.sin(time * 20) : 0
   c.save()
   c.translate(p.x, p.y)
@@ -158,11 +129,13 @@ export function character(c, p, time, crowned) {
   c.fill()
   c.scale(p.facing * 1.95, 1.95)
   const bob = Math.abs(stride) * 1.5
-  sprite(c, p.back && p.walking ? back : kid.slice(0, 18), colors, -9, -21 - bob)
+  const away = p.back && p.walking
+  sprite(c, away ? back : head, colors, -9, -21 - bob)
+  sprite(c, away ? torsoBack : torso, colors, -9, -9 - bob)
   for (let i = 0; i < 2; i++) {
     sprite(
       c,
-      kid.slice(18).map((line) => line.slice(i * 8, 8 + i * 8)),
+      legs.map((line) => line.slice(i * 8, 8 + i * 8)),
       colors,
       -9 + 8 * i + (i ? 1 : -1) * stride * 1.5,
       -3 - bob + (i ? 1 : -1) * stride,

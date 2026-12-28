@@ -14,7 +14,7 @@ const locations = {
   orbit: [1050, 215, 67],
   astro: [1129, 215, 67],
   frost: [301, 530, 69],
-  blaze: [947, 530, 69],
+  ledge: [947, 530, 69],
   pulse: [509, 683, 67],
   nova: [739, 683, 67],
 }
@@ -22,6 +22,30 @@ for (const m of machines) {
   const [x, y, w] = locations[m.id]
   Object.assign(m, { x, y, w, top: y - (w * 134) / 80 })
 }
+
+// Two seats by the main aisle, for playing against other visitors.
+export const table = {
+  id: 'chess',
+  type: 'chess',
+  name: 'CHESS',
+  accent: '#58ffed',
+  x: mid - 88,
+  y: 312,
+  w: 80,
+  top: 258,
+}
+// Across the aisle, a mirror for changing how the player looks.
+export const mirror = {
+  id: 'closet',
+  type: 'closet',
+  name: 'CLOSET',
+  accent: '#ff5fae',
+  x: mid + 88,
+  y: 312,
+  w: 80,
+  top: 246,
+}
+export const stations = [...machines, table, mirror]
 
 export const props = [
   { type: 'car', x: 151, y: 371, w: 143, h: 61 },
@@ -44,7 +68,7 @@ export const coins = [
   { x: 974, y: 757 },
 ]
 export const bounds = { left: 21, right: hall.w - 21, top: hall.row + 17, bottom: hall.h - 54 }
-const obstacles = [...machines, ...props]
+const obstacles = [...stations, ...props]
   .map((o) => ({
     left: o.x - o.w * 0.48 - 8,
     right: o.x + o.w * 0.48 + 8,

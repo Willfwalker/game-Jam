@@ -10,6 +10,7 @@
   "devDependencies": {
     "@fontsource/press-start-2p": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
+    "chess.js": "^1.4.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.5",
     "vite-plugin-singlefile": "^2.3.4"

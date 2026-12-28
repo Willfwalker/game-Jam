@@ -2,9 +2,12 @@ import { character, ink, text } from './art.js'
 import { roomBackground, nightLights } from './rooftop.js'
 import { createCat, regular } from './guests.js'
 import { createHunt } from './tokens.js'
-import { machines, cabinet } from './cabinets.js'
+import { cabinet } from './cabinets.js'
+import { closet } from './closet.js'
+import { original, outfit } from './look.js'
+import { chessTable, chessBadge } from '../chess/table.js'
 import { decorate, dance, prop, rovers } from './districts.js'
-import { hall, coins, props, route, walk, createCamera } from './world.js'
+import { hall, coins, props, stations, table, mirror, route, walk, createCamera } from './world.js'
 
 const axes = [
   ['ArrowLeft', 'KeyA', -1, 0],
@@ -13,7 +16,7 @@ const axes = [
   ['ArrowDown', 'KeyS', 0, 1],
 ]
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-const locations = [...machines, ...props].sort((a, b) => a.y - b.y)
+const locations = [...stations, ...props].sort((a, b) => a.y - b.y)
 const messages = {
   snacks: 'SODA POP!',
   prizes: 'JACKPOT!',
@@ -31,7 +34,7 @@ function badge(c, m, t) {
   c.fillRect(x - 16, y - 5, 32, 10)
   c.fillRect(x - 3, y + 5, 6, 2)
   c.fillRect(x - 1, y + 7, 2, 2)
-  text(c, m.type === 'dylan' ? 'SOON' : 'PLAY', x, y, 6, '#301043')
+  text(c, { dylan: 'SOON', closet: 'STYLE' }[m.type] ?? 'PLAY', x, y, 6, '#301043')
 }
 
 function minimap(c, map, player, camera, remaining, path) {
@@ -54,7 +57,7 @@ function minimap(c, map, player, camera, remaining, path) {
   c.strokeStyle = '#cab9ff97'
   c.lineWidth = 0.6
   c.strokeRect(camera.x * sx, camera.y * sy, camera.w * sx, camera.h * sy)
-  for (const m of machines) {
+  for (const m of stations) {
     c.fillStyle = m.accent
     c.fillRect(m.x * sx - 1.7, m.y * sy - 3, 3.4, 2.8)
   }
@@ -83,7 +86,13 @@ function minimap(c, map, player, camera, remaining, path) {
   c.restore()
 }
 
-export function createRoom(canvas, open, chime) {
+export function createRoom(
+  canvas,
+  open,
+  chime,
+  chess = () => ({ seats: 0 }),
+  look = () => original,
+) {
   const c = canvas.getContext('2d')
   const player = { x: hall.w / 2, y: hall.spawn, facing: 1, walking: false }
   const keys = new Set()
@@ -125,7 +134,7 @@ export function createRoom(canvas, open, chime) {
   function nearby() {
     let best,
       range = 85
-    for (const m of machines) {
+    for (const m of stations) {
       const d = distance(player, m)
       if (player.y >= m.y - 9 && d < range) {
         range = d
@@ -155,7 +164,7 @@ export function createRoom(canvas, open, chime) {
       const m = hud.map
       const aim = { x: ((x - m.x) * hall.w) / m.w, y: ((y - m.y) * hall.h) / m.h }
       const token = hunt.remaining.find((o) => distance(o, aim) < 31)
-      const game = machines.find((o) => distance(o, aim) < 46)
+      const game = stations.find((o) => distance(o, aim) < 46)
       path = route(player, token ?? (game ? { x: game.x, y: game.y + 28 } : aim))
       return
     }
@@ -327,7 +336,7 @@ export function createRoom(canvas, open, chime) {
     )
     for (const item of [...visible, player, cat].sort((a, b) => a.y - b.y)) {
       if (item === player) {
-        character(c, player, time, hunt.won)
+        character(c, player, time, hunt.won, outfit(look()))
         continue
       }
       if (item === cat) {
@@ -337,9 +346,11 @@ export function createRoom(canvas, open, chime) {
       c.save()
       if (player.y < item.y && player.y > item.top - 3 && Math.abs(player.x - item.x) < item.w / 2 + 12)
         c.globalAlpha = 0.23
-      if (item.id) {
+      if (item === table) chessTable(c, item, time, item === active, chess().seats)
+      else if (item === mirror) closet(c, item, time, item === active, look())
+      else if (item.id) {
         cabinet(c, item, time, item === active)
-        if (['stack', 'astro', 'rush', 'blaze'].includes(item.id) && distance(item, player) > 34)
+        if (['stack', 'astro', 'rush', 'ledge'].includes(item.id) && distance(item, player) > 34)
           regular(c, item, time)
       } else prop(c, item, time)
       c.restore()
@@ -349,7 +360,9 @@ export function createRoom(canvas, open, chime) {
       text(c, messages[item.type], item.x, item.top - 20 + life * 9, 9, '#fff1a4')
     }
     hunt.effects(c, player)
-    if (active) {
+    const { label } = chess()
+    if (label) chessBadge(c, table, time, label)
+    if (active && !(active === table && label)) {
       if (active.top - 17 > y) badge(c, active, time)
       else if (active.top < y - 5) {
         c.fillStyle = ink

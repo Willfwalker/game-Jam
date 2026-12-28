@@ -1,8 +1,8 @@
 import { light, text } from '../arcade/art.js'
 import { clamp } from '../physics.js'
 
-// Ten bonus cabinets share five one-button rulesets. The second cabinet
-// in each pair changes the target, timing, or movement pattern.
+// Nine bonus cabinets share five one-button rulesets. The second cabinet
+// in a pair changes the target, timing, or movement pattern.
 function stack({ variant, accent, hit, lose }) {
   let width = 100,
     x = 5,
@@ -125,9 +125,7 @@ function lanes({ variant, accent, hit, lose, type }) {
   return {
     tip: racing
       ? 'LEFT / RIGHT   DODGE CARS'
-      : variant
-        ? 'DODGE THE FIREBALLS'
-        : 'CATCH THE ICE CRYSTALS',
+      : 'CATCH THE ICE CRYSTALS',
     tap(x) {
       lane = clamp(lane + (x < 160 ? -1 : 1), 0, 2)
     },
@@ -140,7 +138,7 @@ function lanes({ variant, accent, hit, lose, type }) {
       }
       y += dt * speed
       if (y >= 184) {
-        const safe = (object === lane) === (!racing && !variant)
+        const safe = (object === lane) === !racing
         if (!safe) return lose()
         hit()
         speed += variant ? 14 : 8
@@ -167,7 +165,7 @@ function lanes({ variant, accent, hit, lose, type }) {
         c.fillStyle = '#fff'
         c.fillRect(px - 16, 184, 32, 7)
         light(c, ox, y, 23, accent)
-        text(c, variant ? '*' : '+', ox, y, 18, accent)
+        text(c, '+', ox, y, 18, accent)
       }
       text(c, '<', 58, 130, 15, accent)
       text(c, '>', 262, 130, 15, accent)
@@ -175,12 +173,12 @@ function lanes({ variant, accent, hit, lose, type }) {
   }
 }
 
-export function createBonus(m, note) {
+export function createBonus(m, note, { read, store } = { read() {}, store() {} }) {
   let mode,
     game,
     score,
     elapsed,
-    best = 0
+    best = Number(read('best.' + m.id)) || 0
   function reset() {
     mode = 'ready'
     score = elapsed = 0
@@ -189,7 +187,10 @@ export function createBonus(m, note) {
       ...m,
       hit() {
         score++
-        best = Math.max(score, best)
+        if (score > best) {
+          best = score
+          store('best.' + m.id, best)
+        }
         note(440, 880, 0.2)
       },
       lose() {

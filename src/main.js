@@ -1,7 +1,13 @@
 import { checkHeight } from './milestones.js'
 import { createRoom } from './arcade/room.js'
-import { machines } from './arcade/cabinets.js'
+import { stations } from './arcade/world.js'
 import { createMachine } from './arcade/machine.js'
+import { createCloset } from './arcade/closet.js'
+import { parseLook } from './arcade/look.js'
+import { createBoard } from './chess/board.js'
+import { createNet } from './chess/net.js'
+import { createSession } from './chess/session.js'
+import { createLedge } from './games/ledge/index.js'
 import { physicsPanel } from './debug.js'
 import { createScene } from './scene.js'
 import { STEP, GRAVITY, approach, clamp, input, newRun, populate, step, terrain } from './physics.js'
@@ -27,6 +33,7 @@ function store(key, value) {
 }
 let best = Number(read('best')) || 0
 let muted = read('muted') === 'true'
+let look = parseLook(read('look'))
 // Initialize the audio device before the timing-sensitive first press.
 let audio = !muted && window.AudioContext ? new AudioContext() : null
 function unlock() {
@@ -51,6 +58,50 @@ function note(hz, end, duration, volume = 0.04, delay = 0, type = 'sine') {
 }
 
 const debug = physicsPanel(read, store)
+// Reloading the tab returns to the same chess game. Other tabs are other players.
+function savedGame() {
+  try {
+    return JSON.parse(sessionStorage.getItem('airwave.chess'))
+  } catch {
+    return null
+  }
+}
+const chess = createSession({
+  // Local development has its own lobby, away from the live arcade.
+  net: createNet({ prefix: 'tbl-6f1e93c2ab/' + (import.meta.env.DEV ? 'dev/' : 'v1/') }),
+  saved: savedGame(),
+  save(value) {
+    try {
+      if (value) sessionStorage.setItem('airwave.chess', JSON.stringify(value))
+      else sessionStorage.removeItem('airwave.chess')
+    } catch {
+      /* Private browsing */
+    }
+  },
+  emit(kind, data) {
+    if (kind === 'start') {
+      note(523, 523, 0.18)
+      note(784, 784, 0.25, 0.04, 0.12)
+    } else if (kind === 'move') {
+      note(data.capture ? 210 : 330, data.capture ? 90 : 250, 0.12, 0.06, 0, 'triangle')
+      if (data.check) note(988, 988, 0.2, 0.035, 0.09)
+    } else if (kind === 'offer') note(659, 880, 0.2)
+    else if (data.winner === null) note(440, 440, 0.4)
+    else {
+      const won = data.winner === chess.game?.color
+      for (const [i, hz] of (won ? [523, 659, 784, 1047] : [392, 330, 262]).entries())
+        note(hz, hz, 0.28, 0.04, i * 0.13)
+    }
+  },
+})
+setInterval(chess.tick, 1000)
+// What the table in the room shows: who is sitting there, and why to walk over.
+function tableState() {
+  const { game } = chess
+  if (game) return { seats: 1, label: game.result ? 'RESULT' : chess.myTurn ? 'YOUR MOVE' : 'THEIR MOVE' }
+  if (chess.count('seek')) return { seats: 1, label: 'PLAY ME!' }
+  return { seats: chess.count('play') > 1 ? 2 : 0 }
+}
 let control = null
 let screen = 'arcade'
 let currentHash
@@ -75,6 +126,8 @@ const room = createRoom(
     note(pitch * 1.5, pitch * 1.5, 0.26, 0.034, 0.07)
     if (count === 5) note(2093, 2093, 0.6, 0.028, 0.16)
   },
+  tableState,
+  () => look,
 )
 const state = { time: 0, mode: 'ready' }
 function reset() {
@@ -185,12 +238,26 @@ function event(kind, data) {
 function navigate() {
   if (currentHash === location.hash) return
   currentHash = location.hash
-  const m = machines.find((m) => m.id === location.hash.slice(1))
+  const m = stations.find((m) => m.id === location.hash.slice(1))
   control = null
   debug.toggle(false)
   room.clear()
   screen = m?.id ?? 'arcade'
-  machine = m && screen !== 'wipeout' ? createMachine(m, canvas, note) : null
+  if (screen === 'chess') chess.sit()
+  else chess.stand()
+  machine = null
+  if (screen === 'chess') machine = createBoard(canvas, note, chess)
+  else if (screen === 'ledge') machine = createLedge(canvas, { note, read, store })
+  else if (screen === 'closet')
+    machine = createCloset(canvas, note, {
+      get: () => look,
+      set(value) {
+        look = value
+        store('look', JSON.stringify(look))
+      },
+      done: back,
+    })
+  else if (m && screen !== 'wipeout') machine = createMachine(m, canvas, note, { read, store })
   if (screen === 'wipeout') reset()
   if (screen === 'arcade' && document.fonts.check('16px "Press Start 2P"'))
     room.draw(0, performance.now() / 1000)
@@ -202,7 +269,13 @@ function navigate() {
       ? 'Arcade. Use WASD or arrows to walk, E to play, or click a cabinet. Drag to move or tap the map to walk. Collect five coins for a crown. Tap the sky for fireworks.'
       : screen === 'wipeout'
         ? 'Wipeout. Hold to dive, release uphill to fly. P pauses. Escape returns to arcade.'
-        : m.name + '. Escape returns to arcade.',
+        : screen === 'ledge'
+          ? 'Ledge. Arrows or WASD move, jump and slide. Hold jump to go farther. P pauses. Escape returns to arcade.'
+          : screen === 'chess'
+            ? 'Chess against another visitor. Click a piece and then a square, or use the arrows and Enter. Escape returns to arcade and keeps your game.'
+            : screen === 'closet'
+              ? 'Closet. Click to change how your character looks, or use the arrows. R picks a random look. Enter or Escape returns to arcade.'
+              : m.name + '. Escape returns to arcade.',
   )
   syncHud()
 }
@@ -239,6 +312,7 @@ function pause() {
 }
 canvas.addEventListener('pointermove', (e) => {
   if (screen === 'arcade') room.move(e)
+  else machine?.move?.(e)
 })
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || !e.isPrimary) return
@@ -294,6 +368,7 @@ window.addEventListener('keyup', (e) => {
 function leaveWindow() {
   room.clear()
   if (screen === 'wipeout' && state.mode === 'playing') pause()
+  machine?.blur?.()
   control = null
 }
 window.addEventListener('blur', leaveWindow)

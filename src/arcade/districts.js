@@ -58,12 +58,12 @@ export function decorate(c, w, h) {
       box(c, px, 226, 7, 1.5, accent + '80')
       box(c, px, 183, 7, 1.5, accent + '80')
     }
-    rug(c, mid + d * 323 - 91, 453, 182, 128, left ? '#46bdff' : '#ff4063')
-    text(c, left ? 'ICE' : 'FIRE', mid + d * 323, 559, 11, left ? '#64dfff' : '#ff8978')
+    rug(c, mid + d * 323 - 91, 453, 182, 128, left ? '#46bdff' : '#7fd45a')
+    text(c, left ? 'ICE' : 'SKY', mid + d * 323, 559, 11, left ? '#64dfff' : '#c9f58c')
     for (let i = -4; i <= 4; i++) {
       const ox = mid + d * 323 + i * 16
       for (let j = 0; j < 7; j++)
-        box(c, ox - j, 452 - j * 2, j * 2 + 1, 2, (left ? '#61e0ff' : '#ff5b57') + '92')
+        box(c, ox - j, 452 - j * 2, j * 2 + 1, 2, (left ? '#61e0ff' : '#a4e86a') + '92')
     }
     const outside = d < 0 ? 15 : w - 21
     for (let j = 0; j < 40; j++) {
