@@ -85,7 +85,7 @@ export function decorate(c, w, h) {
   for (const [label, dx, dy, color] of [
     ['ARCADE', 0, -31, '#ff9edc'],
     ['SNACKS', -63, 0, '#ff9a86'],
-    ['PRIZES', 63, 0, '#ffcf55'],
+    ['SHOP', 63, 0, '#ffcf55'],
     ['DANCE', 0, 31, '#45ffe6'],
   ]) {
     text(c, label, mid + dx, 419 + dy, 8, color)
@@ -141,8 +141,9 @@ const mascot = [
   '.kakbbbbbkak.',
   '..kkkkkkkkk..',
 ]
-function store(c, prizes, t) {
-  const tint = prizes ? '#ffbe46' : '#ff6089'
+function store(c, shop, t, selected) {
+  const tint = shop ? '#ffbe46' : '#ff6089'
+  if (selected) light(c, 0, -70, 150, tint, 0.45)
   box(c, -102, -119, 204, 119, ink)
   box(c, -98, -117, 196, 112, tint)
   box(c, -96, -115, 192, 108, '#351946')
@@ -150,7 +151,7 @@ function store(c, prizes, t) {
   for (let i = 0; i < 8; i++) {
     const x = -88 + i * 22
     const color = ['#ff5986', '#43e1f6', '#ab76ff', '#fea139'][i % 4]
-    if (prizes) {
+    if (shop) {
       for (let j = 0; j < 2; j++)
         sprite(
           c,
@@ -177,8 +178,8 @@ function store(c, prizes, t) {
   box(c, -78, -144, 156, 30, ink)
   box(c, -76, -142, 152, 26, tint)
   box(c, -74, -140, 148, 22, '#35133b')
-  neon(c, 0, -128, prizes ? 'PRIZE CLUB' : 'SODA POP', tint, 12)
-  const x = prizes ? -25 : 43
+  neon(c, 0, -128, shop ? 'SHOP' : 'SODA POP', tint, 12)
+  const x = shop ? -25 : 43
   sprite(
     c,
     mascot,
@@ -193,35 +194,7 @@ function store(c, prizes, t) {
   box(c, -97, -29, 194, 21, ink)
   bulbs(c, -93, -28, 27, tint)
   bulbs(c, -93, -11, 27, tint)
-  text(c, prizes ? 'WIN BIG!' : 'OPEN 24H', 0, -18, 8, tint)
-}
-function car(c, t) {
-  for (const x of [-48, 27]) {
-    box(c, x, -21, 24, 20, ink)
-    box(c, x + 4, -15, 16, 12, '#3e3a61')
-    box(c, x + 8, -12, 8, 6, '#d3ddff')
-  }
-  box(c, -34, -55, 70, 36, ink)
-  box(c, -31, -52, 64, 24, '#fe4472')
-  box(c, -27, -48, 55, 15, '#251754')
-  box(c, -5, -48, 3, 15, '#ff969f')
-  for (let i = 0; i < 8; i++) {
-    box(c, -35 - i * 2, -52 + i * 3, 70 + i * 4, 3, '#ff376d')
-    box(c, -31 - i * 2, -51 + i * 3, 62 + i * 4, 3.05, '#252454')
-    box(c, 10 - i * 2, -51 + i * 3, 11, 3, '#644ac5')
-    box(c, 23 - i * 2, -51 + i * 3, 3, 3, '#644ac5')
-    box(c, -10, -51 + i * 3, 4, 3, '#ee184d')
-  }
-  box(c, -68, -31, 136, 20, ink)
-  box(c, -66, -30, 132, 13, '#ef2453')
-  box(c, -64, -29, 127, 3, '#ffa595')
-  box(c, -20, -31, 35, 14, '#ffe369')
-  text(c, '01', -2, -23, 10, ink)
-  box(c, 47, -27, 17, 5, '#ffffae')
-  box(c, -69, -40, 22, 6, ink)
-  box(c, -66, -40, 19, 2, '#ff3f77')
-  box(c, -60, -35, 4, 7, ink)
-  light(c, 64, -24, 23, '#ffc655', 0.55 + 0.25 * Math.sin(t * 4))
+  text(c, shop ? 'PETS AND SKINS' : 'OPEN 24H', 0, -18, 8, tint)
 }
 function planet(c, t) {
   box(c, -54, -12, 108, 12, ink)
@@ -295,7 +268,7 @@ function booth(c, t) {
   }
 }
 
-export function prop(c, o, t) {
+export function prop(c, o, t, selected) {
   c.translate(o.x, o.y)
   box(c, -o.w * 0.45, -6, o.w * 0.9, 10, '#0d052988')
   if (o.type === 'bench') {
@@ -308,9 +281,8 @@ export function prop(c, o, t) {
     for (const x of [-20, 20]) box(c, x, -31, 2, 24, '#6a224e')
   } else if (o.type === 'plant') fern(c, 0, 0, 1)
   else if (o.type === 'booth') booth(c, t)
-  else if (o.type === 'car') car(c, t)
   else if (o.type === 'planet') planet(c, t)
-  else store(c, o.type === 'prizes', t)
+  else store(c, o.type === 'prizes', t, selected)
 }
 
 // The little attendants patrol open lanes between the game banks.

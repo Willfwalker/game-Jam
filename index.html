@@ -205,6 +205,64 @@
           </button>
         </div>
       </section>
+      <div
+        id="music-dock"
+        hidden
+        class="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 size-[200px] overflow-hidden rounded-lg border-2 border-[#ef56da] bg-black shadow-xl"
+      ></div>
+      <section
+        id="music-panel"
+        hidden
+        aria-label="Disco"
+        class="absolute right-[4vw] top-[max(12dvh,6rem)] max-h-[75dvh] w-80 max-w-[92vw] touch-auto overflow-auto rounded-xl border-2 border-[#ef56da] bg-[#120c36]/95 p-4 text-[0.68rem] leading-relaxed shadow-xl max-sm:max-h-[calc(100dvh-max(12dvh,6rem)-14.5rem)] sm:p-5"
+      >
+        <div class="flex items-center justify-between text-xs">
+          <h2 class="text-amber-200">DISCO</h2>
+          <button id="music-close" aria-label="Close disco" class="cursor-pointer p-1 hover:text-pink-400">X</button>
+        </div>
+        <div class="mt-4 flex justify-between gap-3 text-[0.6rem] text-cyan-300">
+          <span id="music-status" role="status"></span>
+          <span id="music-time"></span>
+        </div>
+        <div id="music-now" class="mt-2"></div>
+        <button
+          id="music-skip"
+          hidden
+          class="mt-3 cursor-pointer rounded border border-violet-400 px-3 py-2.5 text-[0.6rem] hover:bg-violet-800"
+        >
+          SKIP
+        </button>
+        <form id="music-form" class="mt-4">
+          <label for="music-input" class="block text-violet-200">FIND A SONG</label>
+          <div class="mt-1 flex gap-2">
+            <input
+              id="music-input"
+              type="text"
+              maxlength="80"
+              autocomplete="off"
+              spellcheck="false"
+              class="w-full min-w-0 rounded border-2 border-violet-500 bg-[#0c0728] px-3 py-2.5 text-xs select-text focus:border-white focus:outline-none"
+            />
+            <button class="cursor-pointer rounded bg-pink-600 px-3 hover:bg-pink-500">GO</button>
+          </div>
+        </form>
+        <p id="music-message" role="status" class="mt-2 text-[0.6rem] text-amber-200 empty:hidden"></p>
+        <ul id="music-results" class="mt-2 empty:hidden"></ul>
+        <div id="music-next" hidden class="mt-4">
+          <h3 class="text-violet-200">UP NEXT</h3>
+          <ul id="music-queue" class="mt-2 space-y-3"></ul>
+        </div>
+        <label for="music-volume" class="mt-4 block text-violet-200">VOLUME</label>
+        <input
+          id="music-volume"
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          class="mt-1 h-6 w-full cursor-pointer accent-pink-400"
+        />
+        <p id="music-shared" class="mt-3 text-[0.55rem] text-violet-300"></p>
+      </section>
       <section
         id="settings"
         hidden

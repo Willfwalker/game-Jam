@@ -1,6 +1,6 @@
 import { parseCode, parseName } from './lobby.js'
 
-const places = { arcade: 'WALKING', wipeout: 'WIPEOUT', closet: 'CLOSET', chess: 'CHESS' }
+const places = { arcade: 'WALKING', wipeout: 'WIPEOUT', closet: 'CLOSET', chess: 'CHESS', hockey: 'AIR HOCKEY' }
 
 export function lobbyPanel({ lobby, name, rename }) {
   const el = (id) => document.getElementById('lobby-' + id)

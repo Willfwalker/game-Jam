@@ -1,13 +1,16 @@
 import { character, ink, text } from './art.js'
 import { roomBackground, nightLights } from './rooftop.js'
-import { createCat, regular } from './guests.js'
-import { createHunt } from './tokens.js'
+import { regular } from './guests.js'
+import { createPet } from './pets.js'
+import { createHunt, drawCoin } from './tokens.js'
+import { createTrails } from './trails.js'
 import { cabinet } from './cabinets.js'
 import { closet } from './closet.js'
 import { original, outfit } from './look.js'
 import { chessTable, chessBadge } from '../chess/table.js'
+import { hockeyTable } from '../hockey/table.js'
 import { decorate, dance, prop, rovers } from './districts.js'
-import { hall, coins, props, stations, table, mirror, route, walk, createCamera } from './world.js'
+import { hall, coins, props, stations, table, mirror, shop, rink, disco, route, walk, createCamera } from './world.js'
 
 const axes = [
   ['ArrowLeft', 'KeyA', -1, 0],
@@ -19,22 +22,21 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const locations = [...stations, ...props].sort((a, b) => a.y - b.y)
 const messages = {
   snacks: 'SODA POP!',
-  prizes: 'JACKPOT!',
-  booth: 'DANCE!',
-  car: 'VROOM!',
   planet: 'BLAST OFF!',
 }
 
+// The disco booth is so tall that its sign has to hang lower to stay in view.
+const sign = (m) => (m === disco ? m.y - 108 : m.top - 9)
 function badge(c, m, t) {
   const x = m.x,
-    y = m.top - 9 + Math.sin(t * 4)
+    y = sign(m) + Math.sin(t * 4)
   c.fillStyle = ink
   c.fillRect(x - 17, y - 6, 34, 12)
   c.fillStyle = '#ffe864'
   c.fillRect(x - 16, y - 5, 32, 10)
   c.fillRect(x - 3, y + 5, 6, 2)
   c.fillRect(x - 1, y + 7, 2, 2)
-  text(c, { dylan: 'SOON', closet: 'STYLE' }[m.type] ?? 'PLAY', x, y, 6, '#301043')
+  text(c, { dylan: 'SOON', closet: 'STYLE', prizes: 'SPEND', booth: 'MUSIC' }[m.type] ?? 'PLAY', x, y, 6, '#301043')
 }
 
 function minimap(c, map, player, camera, remaining, path, others) {
@@ -92,17 +94,23 @@ export function createRoom(
   canvas,
   open,
   chime,
-  chess = () => ({ seats: 0 }),
+  // Who is at the chess and hockey tables, and a reason to walk over if there is one.
+  tables = () => ({ chess: { seats: 0 }, hockey: { seats: 0 } }),
   look = () => original,
   friends = () => [],
+  purse = () => 0,
+  tune = () => null, // The title of the song that is playing.
 ) {
   const c = canvas.getContext('2d')
   const player = { x: hall.w / 2, y: hall.spawn, facing: 1, walking: false }
   const keys = new Set()
-  const cat = createCat(),
-    hunt = createHunt(chime)
+  const pet = createPet(() => look().pet),
+    hunt = createHunt(chime),
+    trails = createTrails(),
+    pets = new Map() // The pets of everyone else in the lobby.
+  let crowd = []
   hunt.arrange(coins)
-  cat.place(player, hall)
+  pet.place(player, hall)
   let background,
     camera,
     hud,
@@ -137,8 +145,10 @@ export function createRoom(
   function nearby() {
     let best,
       range = 85
-    for (const m of stations) {
-      const d = distance(player, m)
+    for (const m of [...stations, disco]) {
+      // Anywhere along a wide counter is close enough.
+      const aside = Math.max(0, Math.abs(player.x - m.x) - Math.max(0, m.w / 2 - 60))
+      const d = Math.hypot(aside, player.y - m.y)
       if (player.y >= m.y - 9 && d < range) {
         range = d
         best = m
@@ -148,7 +158,7 @@ export function createRoom(
   }
   function pick(p) {
     const m = hover ?? nearby()
-    if (m && Math.abs(m.x - p.x) < 18 && Math.abs(m.top - 9 - p.y) < 8) return m
+    if (m && Math.abs(m.x - p.x) < 18 && Math.abs(sign(m) - p.y) < 8) return m
     return locations.find((o) => Math.abs(p.x - o.x) < o.w / 2 && p.y >= o.top && p.y <= o.y + 3)
   }
   function enter(m) {
@@ -158,7 +168,7 @@ export function createRoom(
     player.y = m.y + 23
     player.walking = false
     camera.follow(player)
-    cat.place(player, hall)
+    pet.place(player, hall)
     open(m)
   }
   function tap(at) {
@@ -176,8 +186,8 @@ export function createRoom(
       path = route(player, token)
       return
     }
-    if (cat.hit(p.x, p.y)) {
-      cat.pat()
+    if (pet.hit(p.x, p.y)) {
+      pet.pat()
       chime(0)
       return
     }
@@ -186,7 +196,7 @@ export function createRoom(
     if (item && messages[item.type]) {
       reaction = { item, life: 1.3 }
       hunt.firework({ x: item.x, y: item.top + 12 })
-      chime(item.type === 'car' ? 1 : 4)
+      chime(4)
     } else if (p.y < hall.floor) {
       hunt.firework(p)
       chime(2)
@@ -225,6 +235,25 @@ export function createRoom(
     keys.add(code)
     mouse = hover = touch = null
     path = []
+  }
+  function company(dt) {
+    crowd = friends()
+    for (const id of pets.keys()) if (!crowd.some((p) => p.id === id)) pets.delete(id)
+    for (const p of crowd) {
+      let own = pets.get(p.id)
+      if (!own) {
+        own = createPet(() => own.kind)
+        pets.set(p.id, own)
+        own.place(p, hall)
+      }
+      own.kind = p.look.pet
+      // They may have come out of a game somewhere else.
+      if (distance(own, p) > 160) own.place(p, hall)
+      own.update(dt, p)
+      if (p.walking) trails.leave(own, p.x, p.y, p.look.trail, dt)
+    }
+    if (player.walking) trails.leave(player, player.x, player.y, look().trail, dt)
+    trails.update(dt)
   }
   function update(dt) {
     let dx = 0,
@@ -266,7 +295,8 @@ export function createRoom(
     if (player.walking) player.back = player.y < before.y - 0.01
     if (Math.abs(player.x - before.x) > 0.01) player.facing = Math.sign(player.x - before.x)
     camera.follow(player, dt)
-    cat.update(dt, player)
+    pet.update(dt, player)
+    company(dt)
     hunt.update(dt, player)
     if (reaction && (reaction.life -= dt) <= 0) reaction = null
     if (mouse) {
@@ -274,7 +304,7 @@ export function createRoom(
       const item = pick(at.p)
       hover = !onMap(at) && item?.id ? item : null
       canvas.style.cursor =
-        onMap(at) || item || cat.hit(at.p.x, at.p.y) || hunt.hit(at.p) || at.p.y < hall.floor
+        onMap(at) || item || pet.hit(at.p.x, at.p.y) || hunt.hit(at.p) || at.p.y < hall.floor
           ? 'pointer'
           : 'crosshair'
     } else hover = null
@@ -283,7 +313,13 @@ export function createRoom(
     const { w, h, scale, small, map } = hud
     c.setTransform(scale, 0, 0, scale, 0, 0)
     hunt.counter(c, small)
-    minimap(c, map, player, camera, hunt.remaining, path, friends())
+    const left = small ? 11 : 19,
+      coins = String(purse())
+    c.fillStyle = ink
+    c.fillRect(left, 39, 20 + coins.length * 7.5, 17)
+    drawCoin(c, left + 8, 47.5, 0.9)
+    text(c, coins, left + 16 + coins.length * 3.75, 47.5, 7.5, '#ffec9b')
+    minimap(c, map, player, camera, hunt.remaining, path, crowd)
     if (touch?.drag) {
       const { start, end } = touch,
         a = Math.atan2(end.y - start.y, end.x - start.x)
@@ -337,8 +373,10 @@ export function createRoom(
     const visible = locations.filter(
       (o) => o.x + o.w / 2 + 30 > x && o.x - o.w / 2 - 30 < x + w && o.y + 32 > y && o.top - 25 < y + h,
     )
-    const others = friends().filter((p) => p.x > x - 30 && p.x < x + w + 30 && p.y > y - 10 && p.y < y + h + 60)
-    for (const item of [...visible, ...others, player, cat].sort((a, b) => a.y - b.y)) {
+    trails.draw(c)
+    const taken = tables()
+    const others = crowd.filter((p) => p.x > x - 30 && p.x < x + w + 30 && p.y > y - 10 && p.y < y + h + 60)
+    for (const item of [...visible, ...others, ...pets.values(), player, pet].sort((a, b) => a.y - b.y)) {
       if (item === player) {
         character(c, player, time, hunt.won, outfit(look()))
         continue
@@ -347,16 +385,18 @@ export function createRoom(
         character(c, item, time, true, outfit(item.look))
         continue
       }
-      if (item === cat) {
-        cat.draw(c)
+      if (item.draw) {
+        item.draw(c)
         continue
       }
       c.save()
       if (player.y < item.y && player.y > item.top - 3 && Math.abs(player.x - item.x) < item.w / 2 + 12)
         c.globalAlpha = 0.23
-      if (item === table) chessTable(c, item, time, item === active, chess().seats)
+      if (item === table) chessTable(c, item, time, item === active, taken.chess.seats)
+      else if (item === rink) hockeyTable(c, item, time, item === active, taken.hockey.seats)
       else if (item === mirror) closet(c, item, time, item === active, look())
-      else if (item.id) {
+      else if (item === shop) prop(c, item, time, item === active)
+      else if (item.id && item !== disco) {
         cabinet(c, item, time, item === active)
         if (['stack', 'astro', 'rush', 'ledge'].includes(item.id) && distance(item, player) > 34)
           regular(c, item, time)
@@ -372,11 +412,18 @@ export function createRoom(
       const { item, life } = reaction
       text(c, messages[item.type], item.x, item.top - 20 + life * 9, 9, '#fff1a4')
     }
+    const song = tune()
+    if (song) {
+      const title = song.length > 24 ? song.slice(0, 22).trim() + '..' : song
+      const wide = title.length * 6.5 + 10
+      c.fillStyle = ink
+      c.fillRect(disco.x - wide / 2, disco.y - 93, wide, 12)
+      text(c, title.toUpperCase(), disco.x, disco.y - 86.5, 6.5, '#ffb3e1')
+    }
     hunt.effects(c, player)
-    const { label } = chess()
-    if (label) chessBadge(c, table, time, label)
-    if (active && !(active === table && label)) {
-      if (active.top - 17 > y) badge(c, active, time)
+    for (const o of [table, rink]) if (taken[o.id].label) chessBadge(c, o, time, taken[o.id].label)
+    if (active && !taken[active.id]?.label) {
+      if (sign(active) - 8 > y) badge(c, active, time)
       else if (active.top < y - 5) {
         c.fillStyle = ink
         c.fillRect(active.x - 34, y + 4, 68, 14)

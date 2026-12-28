@@ -1,15 +1,22 @@
 import { checkHeight } from './milestones.js'
 import { createRoom } from './arcade/room.js'
-import { stations } from './arcade/world.js'
+import { disco, stations } from './arcade/world.js'
 import { createMachine } from './arcade/machine.js'
 import { createCloset } from './arcade/closet.js'
+import { createShop } from './arcade/shop.js'
 import { parseLook } from './arcade/look.js'
 import { createBoard } from './chess/board.js'
 import { createNet } from './chess/net.js'
 import { createSession } from './chess/session.js'
+import { createHockey } from './hockey/session.js'
+import { createRink } from './hockey/play.js'
 import { createLedge } from './games/ledge/index.js'
 import { createLobby, parseName } from './lobby.js'
 import { lobbyPanel } from './lobby-panel.js'
+import { arrive, moveToLocalhost } from './music/address.js'
+import { createJukebox } from './music/jukebox.js'
+import { musicPanel } from './music/panel.js'
+import { createWallet } from './wallet.js'
 import { physicsPanel } from './debug.js'
 import { createScene } from './scene.js'
 import { STEP, GRAVITY, approach, clamp, input, newRun, populate, step, terrain } from './physics.js'
@@ -33,9 +40,16 @@ function store(key, value) {
     /* Private browsing */
   }
 }
+const moved = import.meta.env.DEV && arrive()
 let best = Number(read('best')) || 0
 let muted = read('muted') === 'true'
-let look = parseLook(read('look'))
+const wallet = createWallet({ read, store })
+let look = wallet.allowed(parseLook(read('look')))
+function wear(value) {
+  look = value
+  store('look', JSON.stringify(look))
+  lobby.hello()
+}
 // Initialize the audio device before the timing-sensitive first press.
 let audio = !muted && window.AudioContext ? new AudioContext() : null
 function unlock() {
@@ -98,16 +112,43 @@ const chess = createSession({
   },
 })
 setInterval(chess.tick, 1000)
-// What the table in the room shows: who is sitting there, and why to walk over.
+const hockey = createHockey({
+  net,
+  emit(kind, data) {
+    if (kind === 'hit') note(260 + data, 130, 0.09, Math.min(0.09, 0.03 + data / 4000), 0, 'triangle')
+    else if (kind === 'wall') note(620, 380, 0.05, Math.min(0.035, 0.01 + data / 8000), 0, 'triangle')
+    else if (kind === 'late') note(220, 160, 0.3, 0.05)
+    else {
+      const tune =
+        kind === 'start'
+          ? [523, 784]
+          : kind === 'goal'
+            ? data ? [659, 880, 1175] : [330, 247]
+            : data.won === null ? [440] : data.won ? [523, 659, 784, 1047] : [392, 330, 262]
+      for (const [i, hz] of tune.entries()) note(hz, hz, 0.25, 0.045, i * 0.12)
+    }
+  },
+})
+setInterval(hockey.tick, 1000)
+// What the tables in the room show: who is there, and why to walk over.
 function tableState() {
+  const waiting = hockey.count('seek') > 0
+  return {
+    chess: chessState(),
+    hockey: waiting ? { seats: 1, label: 'PLAY ME!' } : { seats: hockey.count('play') > 1 ? 2 : 0 },
+  }
+}
+function chessState() {
   const { game } = chess
   if (game) return { seats: 1, label: game.result ? 'RESULT' : chess.myTurn ? 'YOUR MOVE' : 'THEIR MOVE' }
   if (chess.count('seek')) return { seats: 1, label: 'PLAY ME!' }
   return { seats: chess.count('play') > 1 ? 2 : 0 }
 }
 let playerName = parseName(read('name')) || 'PLAYER ' + Math.floor(10 + Math.random() * 90)
+const jukebox = createJukebox({ name: () => playerName, changed: () => lobby.hello() })
 const lobby = createLobby({
   net,
+  music: jukebox,
   name: () => playerName,
   look: () => look,
   mine() {
@@ -137,6 +178,12 @@ const room = createRoom(
   (m) => {
     unlock()
     note(392, 784, 0.22)
+    if (m === disco) {
+      if (import.meta.env.DEV && moveToLocalhost()) return
+      lobbyBox.toggle(false)
+      return music.toggle(true)
+    }
+    music.toggle(false)
     location.hash = m.id
     navigate()
   },
@@ -155,6 +202,8 @@ const room = createRoom(
   tableState,
   () => look,
   () => (lobby.active ? lobby.members() : []),
+  () => wallet.coins,
+  () => jukebox.current?.title,
 )
 const state = { time: 0, mode: 'ready' }
 function reset() {
@@ -272,19 +321,16 @@ function navigate() {
   screen = m?.id ?? 'arcade'
   if (screen === 'chess') chess.sit()
   else chess.stand()
+  if (screen === 'hockey') hockey.sit()
+  else hockey.stand()
   machine = null
   if (screen === 'chess') machine = createBoard(canvas, note, chess)
-  else if (screen === 'ledge') machine = createLedge(canvas, { note, read, store, party: lobby, look: () => look })
+  else if (screen === 'hockey') machine = createRink(canvas, note, hockey)
+  else if (screen === 'ledge') machine = createLedge(canvas, { note, read, store, party: lobby, look: () => look, wallet })
   else if (screen === 'closet')
-    machine = createCloset(canvas, note, {
-      get: () => look,
-      set(value) {
-        look = value
-        store('look', JSON.stringify(look))
-        lobby.hello()
-      },
-      done: back,
-    })
+    machine = createCloset(canvas, note, { get: () => look, set: wear, done: back })
+  else if (screen === 'shop')
+    machine = createShop(canvas, note, { wallet, get: () => look, set: wear, done: back })
   else if (m && screen !== 'wipeout') machine = createMachine(m, canvas, note, { read, store })
   if (screen === 'wipeout') reset()
   if (screen === 'arcade' && document.fonts.check('16px "Press Start 2P"'))
@@ -294,16 +340,20 @@ function navigate() {
   canvas.setAttribute(
     'aria-label',
     !m
-      ? 'Arcade. Use WASD or arrows to walk, E to play, or click a cabinet. Drag to move or tap the map to walk. Collect five coins for a crown. Tap the sky for fireworks.'
+      ? 'Arcade. Use WASD or arrows to walk, E to play, or click a cabinet. Drag to move or tap the map to walk. Collect five coins for a crown. Tap the sky for fireworks. The disco booth plays music.'
       : screen === 'wipeout'
         ? 'Wipeout. Hold to dive, release uphill to fly. P pauses. Escape returns to arcade.'
         : screen === 'ledge'
           ? 'Ledge. Arrows or WASD move, jump and slide. Hold jump to go farther. P pauses. Escape returns to arcade.'
           : screen === 'chess'
             ? 'Chess against another visitor. Click a piece and then a square, or use the arrows and Enter. Escape returns to arcade and keeps your game.'
+            : screen === 'hockey'
+              ? 'Air hockey against another visitor. Move your mallet with the mouse, a finger, or WASD or arrows. First to seven wins. Escape gives up the game and returns to arcade.'
             : screen === 'closet'
               ? 'Closet. Click to change how your character looks, or use the arrows. R picks a random look. Enter or Escape returns to arcade.'
-              : m.name + '. Escape returns to arcade.',
+              : screen === 'shop'
+                ? 'Shop. Spend coins from Ledge on pets, skins and trails. Arrows choose, Enter buys or uses. Escape returns to arcade.'
+                : m.name + '. Escape returns to arcade.',
   )
   syncHud()
 }
@@ -324,13 +374,26 @@ const lobbyBox = lobbyPanel({
     lobby.hello()
   },
 })
+const music = musicPanel({
+  jukebox,
+  // Games have their own sounds, and need the whole screen.
+  audible: () => screen === 'arcade' && !muted,
+  shared: () => lobby.active,
+  read,
+  store,
+})
+if (moved) music.toggle(true)
+el('lobby-open').addEventListener('click', () => music.toggle(false))
 // Guests do not all arrive on the same spot.
 if (lobby.active) room.player.x += (Math.random() - 0.5) * 170
 setInterval(lobby.tick, 75)
 window.addEventListener('pagehide', lobby.leave)
+window.addEventListener('pagehide', hockey.stand)
 // Coming back from the browser's page cache, after leaving on the way out.
 window.addEventListener('pageshow', (e) => {
-  if (e.persisted) lobby.join(new URLSearchParams(location.search).get('lobby'))
+  if (!e.persisted) return
+  lobby.join(new URLSearchParams(location.search).get('lobby'))
+  if (screen === 'hockey') hockey.sit()
 })
 
 function press(id) {
@@ -366,6 +429,7 @@ canvas.addEventListener('pointerdown', (e) => {
   document.activeElement?.blur()
   canvas.setPointerCapture(e.pointerId)
   lobbyBox.toggle(false)
+  music.toggle(false)
   if (screen === 'arcade') return room.pointer(e)
   if (machine) {
     unlock()
@@ -387,6 +451,7 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey || e.metaKey || e.ctrlKey) return
   if (e.code === 'Escape') {
     if (lobbyBox.visible()) lobbyBox.toggle(false)
+    else if (music.visible()) music.toggle(false)
     else if (debug.visible()) debug.toggle(false)
     else if (screen !== 'arcade') back()
     return

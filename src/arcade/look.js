@@ -1,4 +1,6 @@
 import { ink } from './art.js'
+import { shelves } from './goods.js'
+import { findSuit } from './suits.js'
 
 // How the player looks: the choices, the sprites they swap in, and the saved form.
 // The first choice in each list is the original character.
@@ -250,8 +252,10 @@ export const choices = [
 
 const option = (row, id) => row.options.find((o) => o.id === id) ?? row.options[0]
 // Anything unknown, from an old save or a damaged one, falls back to the original.
+// A look also carries what the shop sells: a pet, a skin and a trail.
+const goods = shelves.map(({ key, items }) => ({ key, options: items }))
 const clean = (value) =>
-  Object.fromEntries(choices.map((row) => [row.key, option(row, value?.[row.key]).id]))
+  Object.fromEntries([...choices, ...goods].map((row) => [row.key, option(row, value?.[row.key]).id]))
 export const original = clean()
 export function parseLook(saved) {
   try {
@@ -261,10 +265,14 @@ export function parseLook(saved) {
   }
 }
 export const randomLook = (random = Math.random) =>
-  Object.fromEntries(
-    choices.map(({ key, options }) => [key, options[Math.floor(random() * options.length)].id]),
+  clean(
+    Object.fromEntries(
+      choices.map(({ key, options }) => [key, options[Math.floor(random() * options.length)].id]),
+    ),
   )
-export const wearsHat = (look) => Boolean(option(choices[0], look.style).hat)
+export const wearsHat = (look) => Boolean(findSuit(look.suit) || option(choices[0], look.style).hat)
+// The closet's clothes go on instead of a skin. The pet and the trail stay.
+export const dress = (look, clothes) => ({ ...clothes, pet: look.pet, trail: look.trail, suit: 'none' })
 
 const made = new WeakMap()
 export function outfit(look) {
@@ -272,6 +280,12 @@ export function outfit(look) {
   if (!result) {
     const colors = { k: ink, w: '#fff8eb', g: '#ffe9a0', c: '#58ffed', p: '#ff7d8e' }
     for (const row of choices) Object.assign(colors, option(row, look[row.key]).colors)
+    const suit = findSuit(look.suit)
+    if (suit) {
+      result = { head: suit.front, back: suit.base, colors: { ...colors, ...suit.colors } }
+      made.set(look, result)
+      return result
+    }
     const { front, back } = option(choices[0], look.style)
     const face = option(choices[4], look.face)
     const head = front.map((line, i) => {

@@ -1,6 +1,7 @@
 import { STEP, duck, jump, newRun, release, steer, step, tempo } from './run.js'
 import { createView } from './draw.js'
 import { createRace } from './race.js'
+import { trailColors } from '../../arcade/trails.js'
 
 const LOCK = 0.3 // A panicked last press should not skip the result.
 const SWIPE = 24
@@ -17,7 +18,7 @@ const directions = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }
 const jumps = ['Space', 'ArrowUp', 'KeyW', 'Enter']
 const ducks = ['ArrowDown', 'KeyS']
 
-export function createLedge(canvas, { note, read, store, party, look }) {
+export function createLedge(canvas, { note, read, store, party, look, wallet }) {
   const view = createView(canvas)
   const game = {
     mode: 'ready',
@@ -62,6 +63,23 @@ export function createLedge(canvas, { note, read, store, party, look }) {
         color,
       })
   }
+  let puff = 0
+  function trail(dt) {
+    const colors = trailColors[look().trail]
+    if (!colors || (puff -= dt) > 0) return
+    puff = 0.03
+    game.particles.push({
+      x: run.x + (Math.random() - 0.5) * 0.5,
+      y: run.y + 0.1 + Math.random() * 0.4,
+      z: run.z,
+      vx: (Math.random() - 0.5) * 0.6,
+      vy: 0.8 + Math.random(),
+      vz: run.speed * 0.6,
+      size: 0.04 + Math.random() * 0.05,
+      life: 0.5,
+      color: colors[Math.floor(Math.random() * colors.length)],
+    })
+  }
   const tag = (text, color, life = 1) => (game.tags = [{ text, color, life }])
   function emit(kind, data) {
     if (kind === 'jump') {
@@ -84,6 +102,7 @@ export function createLedge(canvas, { note, read, store, party, look }) {
       note(1319, 1319, 0.25, 0.035, 0.08)
       tag('+' + data, '#ffe773')
     } else if (kind === 'coin') {
+      wallet.earn(1)
       // Coins in a row climb in pitch.
       chain = time - chained < 0.7 ? Math.min(chain + 1, 12) : 0
       chained = time
@@ -232,6 +251,7 @@ export function createLedge(canvas, { note, read, store, party, look }) {
           step(run, emit)
         }
         run.course.extend(run.z + 100)
+        trail(dt)
       } else if (game.mode === 'over') {
         game.dead += dt
         run.vy = Math.min(run.vy, 3) - 26 * dt
@@ -262,7 +282,8 @@ export function createLedge(canvas, { note, read, store, party, look }) {
         Object.assign(scene, { particles: [], pulled: [], tags: [], look: member.look })
         view.draw(seen, scene, time, dt, 0)
       } else {
-        game.look = race ? look() : null
+        game.look = look()
+        game.bank = wallet.coins
         view.draw(run, game, time, dt, game.mode === 'play' ? behind * run.speed : 0)
       }
       game.fresh = false

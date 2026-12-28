@@ -1,5 +1,7 @@
 import { outfit, wearsHat } from '../../arcade/look.js'
 import { light, sprite } from '../../arcade/art.js'
+import { drawPet } from '../../arcade/pets.js'
+import { findSuit } from '../../arcade/suits.js'
 import { clamp } from '../../physics.js'
 import { gradient, randomStream } from '../../sky.js'
 import { label, prompt } from '../../title.js'
@@ -72,7 +74,7 @@ const colors = {
 const stamps = new Map()
 const darker = (hex) =>
   '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.66).toString(16).padStart(2, '0')).join('')
-// In a lobby everyone runs in the outfit from their closet.
+// Everyone runs in the outfit from their closet, or a skin from the shop.
 const kits = new WeakMap()
 function kit(look) {
   if (!look) return colors
@@ -386,6 +388,12 @@ export function createView(canvas) {
     const depth = run.z - camZ
     const fade = c.globalAlpha
     const wear = kit(look)
+    const suit = findSuit(look?.suit)
+    // Skins bring their own head: a hat, a helmet or a crown.
+    const top = (y) =>
+      suit
+        ? stamp(c, suit.base, { ...wear, ...suit.colors }, suit.colors.r, -9, (y + 8) / 0.75 - 12, s * 0.75)
+        : stamp(c, head, wear, scarf, -6, y, s)
     const floor = run.course && support(run, 0.6)
     if (floor && !run.over) {
       const size = 0.4 / (1 + Math.max(0, run.y - floor.top) * 0.2)
@@ -428,7 +436,7 @@ export function createView(canvas) {
         }
     }
     if (sliding) {
-      stamp(c, head, wear, scarf, -6, -10, s)
+      top(-10)
       stamp(c, crouch, wear, scarf, -6, -3, s)
       c.fillStyle = wear.p
       c.fillRect(-7 * s, -1.6 * s, 5 * s, 1.8 * s)
@@ -446,7 +454,7 @@ export function createView(canvas) {
         c.fillRect(left * s, (-1.4 - lift) * s, 3 * s, 1.4 * s)
       }
       stamp(c, body, wear, scarf, -6, -11 - bob, s)
-      stamp(c, head, wear, scarf, -6, -18 - bob, s)
+      top(-18 - bob)
     }
     // The scarf grows with flow, and whips back towards the camera.
     const ready = game.mode === 'ready'
@@ -458,6 +466,11 @@ export function createView(canvas) {
       c.fillRect((3 + i * (ready ? 0.3 : 1.3)) * s, ((sliding ? -5 : -12) + sag) * s, 2.1 * s, 2.3 * s)
     }
     c.restore()
+    // The pet keeps up at knee height, below the blocks coming next.
+    if (look && !run.over) {
+      const side = run.x > 5.2 ? -1 : 1
+      drawPet(c, look.pet, x + side * 13 * s, y - (3 + Math.sin(time * 4)) * s, s * 0.5, { dir: -side, time, walking: true, hover: 1 })
+    }
   }
 
   // Someone else in the race. See-through, so they never hide what is ahead.
@@ -576,7 +589,7 @@ export function createView(canvas) {
       const record = game.record ? 'NEW BEST  ' : ''
       const meters = Math.floor(run.z) + 'M   ' + run.perfects + ' EDGE JUMPS'
       label(c, record + meters, mid, h * 0.49, font * 0.75, '#ffe773')
-      label(c, run.coins + ' COINS', mid, h * 0.53, font * 0.75, '#ffe773')
+      label(c, '+' + run.coins + ' COINS   ' + game.bank + ' TOTAL', mid, h * 0.53, font * 0.75, '#ffe773')
     }
     const verb = paused ? 'TO RESUME' : game.table ? 'TO RACE AGAIN' : 'TO RETRY'
     if (game.table && !game.finished) label(c, 'OTHERS ARE STILL RUNNING', mid, h * 0.59, font * 0.75)

@@ -1,0 +1,141 @@
+// Whole-character skins. Each replaces the head and every colour from the closet.
+// The base is the head from behind. The face goes over it when seen from the front.
+const suits = {
+  ninja: {
+    base: [
+      '.....kkkkkkk......',
+      '...kkrrrrrrrkk....',
+      '..krrhhrrrrrrrk...',
+      '..krhrrrrrrrrrrk..',
+      '..krrrrrrrrrrrrk..',
+      '.kddddddddddddddk.',
+      'kdkrrrrrrrrrrrrk..',
+      'kd.krrrrrrrrrrk...',
+      '...krrrrrrrrrrk...',
+      '...krrrrrrrrrrk...',
+      '...kdrrrrrrrrk....',
+      '....kkddddddkk....',
+    ],
+    face: { row: 7, pixels: ['.....ssssssss', '.....skwssskws', '.....skssssks'] },
+    colors: { r: '#2d2a4a', d: '#ff304f', h: '#5a5588', s: '#ffbf85', o: '#c96757', b: '#2d2a4a', t: '#ff304f', e: '#443f6e', n: '#211e3a', q: '#ff304f' },
+  },
+  bones: {
+    base: [
+      '.....kkkkkkk......',
+      '...kkrrrrrrrkk....',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrrk..',
+      '..krrrrrrrrrrrrk..',
+      '..krrrrrrrrrrrrk..',
+      '..krrrrrrrrrrrrk..',
+      '..krrrrrrrrrrrk...',
+      '..kdrrrrrrrrrrk...',
+      '...kdrrrrrrrrk....',
+      '....kdrrrrrrk.....',
+      '....kkkkkkkkk.....',
+    ],
+    face: { row: 6, pixels: ['.....kkk..kkk', '.....kck..kck', '.....kkk..kkk', '........kk', '.....krkrkrk'] },
+    colors: { r: '#f4f1ff', d: '#b9b1dc', h: '#ffffff', c: '#ff5fae', s: '#f4f1ff', o: '#b9b1dc', b: '#26213f', t: '#f4f1ff', e: '#26213f', n: '#3a3358', q: '#f4f1ff' },
+  },
+  knight: {
+    base: [
+      '......hhhhh.......',
+      '....kkhhhhhkk.....',
+      '...krrrhhrrrrk....',
+      '..krwrrrrrrrrrk...',
+      '..krrrrrrrrrrrrk..',
+      '..krrrrrrrrrrrrk..',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..kdrrrrrrrrrdk...',
+      '...kddrrrrrddk....',
+      '....kkkkkkkkk.....',
+    ],
+    face: { row: 6, pixels: ['.....kkkkkkkkk', '.....kckkkkckk', '', '......dkdkdkd', '......dkdkdkd'] },
+    colors: { r: '#b8c3e0', d: '#7482b0', h: '#ff304f', s: '#b8c3e0', o: '#7482b0', b: '#8794bf', t: '#ffd23b', e: '#c22747', n: '#5a6796', q: '#d8e0f5' },
+  },
+  astro: {
+    base: [
+      '....kkkkkkkkk.....',
+      '..kkhhrrrrrrrkk...',
+      '.khhrrrrrrrrrrrk..',
+      '.khrrrrrrrrrrrrrk.',
+      '.krrrrrrrrrrrrrrk.',
+      '.krrrrrrrrrrrrrrk.',
+      '.krrrrrrrrrrrrrrk.',
+      '.krrrrrrrrrrrrrrk.',
+      '.krrrrrrrrrrrrrrk.',
+      '.kdrrrrrrrrrrrrdk.',
+      '..kddrrrrrrrrddk..',
+      '....kkkkkkkkkk....',
+    ],
+    face: {
+      row: 3,
+      pixels: ['.....kkkkkkkkk', '....kvvcccccck', '....kvcccccccck', '....kccccccccck', '....kccccccccck', '....koooooooook', '.....kkkkkkkkk'],
+    },
+    colors: { r: '#eef0ff', d: '#a9acd4', h: '#ffffff', c: '#3f7dff', v: '#c4f4ff', s: '#eef0ff', o: '#2b4fc0', b: '#dfe2fa', t: '#ff8b2e', e: '#2fa4ff', n: '#b9bdde', q: '#ff8b2e' },
+  },
+  robot: {
+    base: [
+      '........hh........',
+      '........kk........',
+      '..kkkkkkkkkkkkk...',
+      '..krwrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..kdddddddddddk...',
+      '...kkkkkkkkkkk....',
+      '.....kddddddk.....',
+    ],
+    face: { row: 5, pixels: ['....kkkkkkkkk', '....kcckkkcck', '....kcckkkcck', '....kkkkkkkkk'] },
+    colors: { r: '#8fa3d1', d: '#53659c', h: '#ff304f', c: '#5dffc8', s: '#8fa3d1', o: '#53659c', b: '#6d80b5', t: '#5dffc8', e: '#3a4878', n: '#53659c', q: '#c4d0f0' },
+  },
+  wizard: {
+    base: [
+      '.........kkk......',
+      '.......kkrrrk.....',
+      '......krrrrk......',
+      '.....krrgrrrk.....',
+      '....krrrrrgrrk....',
+      '.kkkddddddddddkkk.',
+      'krrrrrrrrrrrrrrrrk',
+      '.kkjjjjjjjjjjkkk..',
+      '..kjjjjjjjjjjjk...',
+      '..kjjjjjjjjjjjk...',
+      '..kjjjjjjjjjjjk...',
+      '....kjjjjjjjk.....',
+    ],
+    face: { row: 7, pixels: ['.....ssssssss', '.....skwssskws', '.....skssssks', '.....jjssssjj'] },
+    colors: { r: '#7a35e0', d: '#ffd23b', h: '#a56dff', j: '#eceaff', s: '#ffbf85', o: '#c96757', b: '#6428bd', t: '#ffd23b', e: '#8f4df0', n: '#4a1c94', q: '#ffd23b' },
+  },
+  royal: {
+    base: [
+      '...d...d...d......',
+      '...dd.ddd.dd......',
+      '...ddddhdddd......',
+      '..kddddddddddk....',
+      '..krrrrrrrrrrrrk..',
+      '..krwrrrrrrrrrrk..',
+      '..krwrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '..krrrrrrrrrrrk...',
+      '...krrrrrrrrrk....',
+      '....kkkkkkkkk.....',
+    ],
+    face: { row: 6, pixels: ['.....ssssssss', '.....ssssssss', '.....skwssskws', '.....skssssks', '.....ssoossss'] },
+    colors: { r: '#ffb52e', d: '#ffe45c', h: '#ff304f', s: '#ffe9a0', o: '#c9762b', b: '#ffc93b', t: '#fff6c9', e: '#e08a1f', n: '#d98a1c', q: '#fff6c9' },
+  },
+}
+
+const over = (base, { row, pixels }) =>
+  base.map((line, i) => {
+    const top = pixels[i - row] ?? ''
+    return [...line].map((p, j) => (top[j] && top[j] !== '.' ? top[j] : p)).join('')
+  })
+for (const suit of Object.values(suits)) suit.front = over(suit.base, suit.face)
+export const findSuit = (id) => (Object.hasOwn(suits, id) ? suits[id] : null)

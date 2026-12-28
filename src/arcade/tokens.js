@@ -26,6 +26,8 @@ const crown = [
 const colors = { k: '#612145', y: '#ffcf24', w: '#fffdd3', o: '#ee7619', r: '#ef2865', b: '#27e5fa' }
 const flashes = ['#ff57ba', '#ffd352', '#a669ff', '#47faff', '#fffad4']
 
+export const drawCoin = (c, x, y, s) => sprite(c, coin, colors, x - 4.5 * s, y - 5.5 * s, s)
+
 export function createHunt(chime) {
   let tokens = [],
     particles = [],

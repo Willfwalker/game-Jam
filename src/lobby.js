@@ -64,7 +64,7 @@ function between(samples, time) {
   return state
 }
 
-export function createLobby({ net, mine, look, name, emit = () => {}, now = Date.now }) {
+export function createLobby({ net, mine, look, name, music, emit = () => {}, now = Date.now }) {
   const id = pick(12, 'abcdefghijkmnpqrstuvwxyz23456789')
   const members = new Map(),
     gone = new Map()
@@ -85,7 +85,7 @@ export function createLobby({ net, mine, look, name, emit = () => {}, now = Date
       t,
       state,
       race: race && { r: race.r, seed: race.seed, by: race.by, age: t - race.start },
-      ...(kind === 'hi' && { name: name(), look: look() }),
+      ...(kind === 'hi' && { name: name(), look: look(), music: music?.share() }),
     })
   }
   function hello() {
@@ -125,6 +125,7 @@ export function createLobby({ net, mine, look, name, emit = () => {}, now = Date
       member.name = parseName(m.name) || 'PLAYER'
       const style = JSON.stringify(m.look)
       if (style !== member.style) Object.assign(member, { style, look: parseLook(style) })
+      music?.merge(m.music)
       if (!member.met) emit('join', member)
       member.met = true
     }
@@ -140,6 +141,7 @@ export function createLobby({ net, mine, look, name, emit = () => {}, now = Date
   function leave() {
     if (!code) return
     say('bye')
+    music?.clear()
     net.unsubscribe(topic())
     members.clear()
     gone.clear()
@@ -147,18 +149,20 @@ export function createLobby({ net, mine, look, name, emit = () => {}, now = Date
   }
   return {
     id,
-    join(value) {
+    // A new lobby keeps the music that is on. Otherwise the lobby decides.
+    join(value, fresh = false) {
       const next = parseCode(value)
       if (!next) return false
       if (next === code) return true
       leave()
+      if (!fresh) music?.clear()
       code = next
       net.subscribe(topic())
       hello()
       return true
     },
     create() {
-      this.join(pick(5, LETTERS))
+      this.join(pick(5, LETTERS), true)
     },
     leave,
     // Tell the others about a new name or outfit right away.

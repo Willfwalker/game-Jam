@@ -1,5 +1,5 @@
 import { character, ink, light, sprite, text } from './art.js'
-import { choices, original, outfit, randomLook, wearsHat } from './look.js'
+import { choices, dress, original, outfit, randomLook, wearsHat } from './look.js'
 import { clamp } from '../physics.js'
 
 function rect(c, x, y, w, h, color) {
@@ -111,7 +111,7 @@ export function createCloset(canvas, note, { get, set, done }) {
     { label: 'DONE', run: done, main: true },
   ]
   function change(look) {
-    set(look)
+    set(dress(get(), look))
     turn = 0
     note(520, 780, 0.1, 0.03)
   }
@@ -137,7 +137,7 @@ export function createCloset(canvas, note, { get, set, done }) {
       cachedFor = look
       cache = new Map()
     }
-    if (!cache.has(key + id)) cache.set(key + id, { ...look, [key]: id })
+    if (!cache.has(key + id)) cache.set(key + id, { ...look, suit: 'none', [key]: id })
     return cache.get(key + id)
   }
 
@@ -205,7 +205,8 @@ export function createCloset(canvas, note, { get, set, done }) {
       const p = { x: 0, y: 0, facing: 1, walking: phase > 3, back: phase > 4.5 }
       character(c, p, time * 0.6, true, outfit(look))
       c.restore()
-      text(c, 'SAVED IN THIS BROWSER', mid, floor + scale * 7 + 10, 7, '#b9a1ff', stage.w)
+      const suited = look.suit !== 'none'
+      text(c, suited ? 'PICKING CLOTHES TAKES OFF YOUR SKIN' : 'SAVED IN THIS BROWSER', mid, floor + scale * 7 + 10, 7, '#b9a1ff', stage.w)
 
       const label = labelWidth(view),
         cell = (view.w - label) / 8
@@ -213,14 +214,14 @@ export function createCloset(canvas, note, { get, set, done }) {
       choices.forEach((choice, i) => {
         const y = view.y + view.row * (i + 0.5)
         const active = keyboard && i === row
-        c.globalAlpha = choice.key === 'hat' && !wearsHat(look) ? 0.3 : 1
+        c.globalAlpha = choice.key === 'hat' && !suited && !wearsHat(look) ? 0.3 : 1
         if (active) rect(c, view.x - 6, y - view.row / 2 + 1, view.w + 12, view.row - 2, '#3a2478')
         const font = Math.min(10, label / 6.6)
         text(c, choice.key.toUpperCase(), view.x + label * 0.46, y, font, active ? '#ffe864' : '#eee7ff')
         choice.options.forEach((item, j) => {
           const x = Math.round(view.x + label + cell * (j + 0.5) - size / 2),
             top = Math.round(y - size / 2)
-          if (look[choice.key] === item.id) {
+          if (!suited && look[choice.key] === item.id) {
             rect(c, x - 3, top - 3, size + 6, size + 6, '#ffe864')
             rect(c, x - 1, top - 1, size + 2, size + 2, ink)
           }

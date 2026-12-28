@@ -45,14 +45,34 @@ export const mirror = {
   w: 80,
   top: 246,
 }
-export const stations = [...machines, table, mirror]
+// The big counter in the corner, where coins are spent.
+export const shop = {
+  id: 'shop',
+  type: 'prizes',
+  name: 'SHOP',
+  accent: '#ffbe46',
+  x: 1091,
+  y: 704,
+  w: 206,
+  top: 560,
+}
+// In the open floor of the speedway, for a faster kind of game against another visitor.
+export const rink = {
+  id: 'hockey',
+  type: 'hockey',
+  name: 'AIR HOCKEY',
+  accent: '#b98bff',
+  x: 151,
+  y: 371,
+  w: 120,
+  top: 321,
+}
+export const stations = [...machines, table, mirror, shop, rink]
 
 export const props = [
-  { type: 'car', x: 151, y: 371, w: 143, h: 61 },
   { type: 'planet', x: 1097, y: 371, w: 136, h: 106 },
   { type: 'snacks', x: 157, y: 704, w: 206, h: 144 },
-  { type: 'prizes', x: 1091, y: 704, w: 206, h: 144 },
-  { type: 'booth', x: mid, y: 678, w: 144, h: 123 },
+  { id: 'disco', type: 'booth', name: 'DISCO', accent: '#ef56da', x: mid, y: 678, w: 144, h: 123 },
   ...[mid - 202, mid + 202].flatMap((x) =>
     [350, 677].map((y) => ({ type: 'bench', x, y, w: 98, h: 45 })),
   ),
@@ -60,6 +80,8 @@ export const props = [
   ...[224, 378, 870, 1024].map((x) => ({ type: 'plant', x, y: 519, w: 32, h: 48 })),
   ...[68, 248, 1000, 1180].map((x) => ({ type: 'plant', x, y: 209, w: 32, h: 48 })),
 ].map((o) => ({ ...o, top: o.y - o.h }))
+// Where the music is chosen, without leaving the room.
+export const disco = props.find((o) => o.id === 'disco')
 export const coins = [
   { x: mid - 109, y: 202 },
   { x: 150, y: 278 },
@@ -72,7 +94,7 @@ const obstacles = [...stations, ...props]
   .map((o) => ({
     left: o.x - o.w * 0.48 - 8,
     right: o.x + o.w * 0.48 + 8,
-    top: o.y - (o.type === 'car' ? 39 : 26),
+    top: o.y - 26,
     bottom: o.y + 6,
   }))
   .filter((o) => o.bottom > bounds.top)
