@@ -15,8 +15,14 @@ const COYOTE = 0.09
 const BUFFER = 0.13
 const EDGE = 0.13 // Seconds before the lip that count as an edge jump.
 export const FUSE = 0.6
-const AIR_SHIFTS = 2
-const REPEAT = 0.15
+const REPEAT = 0.07
+const HOLD = 0.16 // How long a tap can last and still move just one lane.
+const STRAFE = 18 // Lanes a second.
+export const LASTS = { wings: 9, slow: 4, fever: 8, magnet: 10, moon: 7, bridge: 5 } // Seconds of game time.
+const SLOWEST = 0.6
+const MOON = 15 // Gravity on the moon.
+export const LIFE = 100 // Coins that buy a spare life.
+const GLASS = { kind: 'glass', top: 0, id: -1 }
 
 export function newRun(options = {}) {
   const course = createCourse(options)
@@ -38,7 +44,6 @@ export function newRun(options = {}) {
     steerAt: 0,
     wish: 0,
     wishUntil: 0,
-    shifts: AIR_SHIFTS,
     slide: 0,
     slammed: false,
     coyote: 0,
@@ -49,20 +54,39 @@ export function newRun(options = {}) {
     score: 0,
     perfects: 0,
     touched: new Map(),
+    // Timed power-ups hold the time they run out.
+    wings: 0,
+    slow: 0,
+    fever: 0,
+    magnet: 0,
+    moon: 0,
+    bridge: 0,
+    coins: 0,
+    taken: new Set(),
+    flaps: 0,
+    spare: false,
+    rescue: null, // The row a spare life is carrying the runner to.
+    got: null,
     over: null,
   }
   course.extend(run.z + 90)
   return run
 }
 
-export const multiplier = (run) => 1 + Math.floor(run.flow / 2)
+export const left = (run, power) => Math.max(0, run[power] - run.time)
+export const multiplier = (run) => (1 + Math.floor(run.flow / 2)) * (left(run, 'fever') ? 2 : 1)
+// How fast time passes. It eases back up, so slow-mo never ends with a jolt.
+export const tempo = (run) => 1 - (1 - SLOWEST) * Math.min(1, left(run, 'slow') / 0.6)
 export const fallen = (run, cell) =>
   cell.kind === 'crumble' && run.time - (run.touched.get(cell.id) ?? Infinity) > FUSE
 
-function cellAt(run, lane, row = run.row) {
+function blockAt(run, lane, row = run.row) {
   const cell = run.course.rows[row]?.cells[lane]
   return cell && !fallen(run, cell) ? cell : null
 }
+// While a skywalk lasts, every hole is floored with glass.
+const cellAt = (run, lane, row) =>
+  blockAt(run, lane, row) ?? (left(run, 'bridge') && lane >= 0 && lane < LANES ? GLASS : null)
 function under(run) {
   const a = Math.floor(run.x - FOOT + 0.5),
     b = Math.floor(run.x + FOOT + 0.5)
@@ -96,6 +120,10 @@ function edgeTime(run) {
 function shift(run, dir, emit) {
   const lane = run.lane + dir
   if (lane < 0 || lane >= LANES) return
+  if (run.rescue) {
+    run.lane = lane
+    return emit('shift', dir)
+  }
   if (run.wall) {
     if (dir === run.wall) return
     run.wall = 0
@@ -109,17 +137,15 @@ function shift(run, dir, emit) {
         return
       }
     }
-    if (run.shifts <= 0) return
   }
   const cell = cellAt(run, lane)
   if (cell && cell.top > run.y + GRAB) return emit('bump')
-  if (!run.grounded) run.shifts--
   run.lane = lane
   emit('shift', dir)
 }
 export function steer(run, dir, emit = () => {}) {
   run.steer = dir
-  run.steerAt = run.time + REPEAT * 1.25
+  run.steerAt = run.time + HOLD
   if (dir) shift(run, dir, emit)
 }
 
@@ -130,29 +156,43 @@ function leap(run, emit) {
   run.grounded = run.slammed = false
   run.vy = JUMP
   run.cut = true
-  run.shifts = AIR_SHIFTS
+  run.flaps = 1
   if (wall) {
     run.wall = 0
     shift(run, -wall, emit)
-    run.shifts = AIR_SHIFTS
   }
   if (perfect) {
     run.flow = Math.min(MAX_FLOW, run.flow + 1)
-    run.flowUntil = run.time + 6
+    run.flowUntil = Math.max(run.flowUntil, run.time + 6)
     run.perfects++
     run.score += 10 * multiplier(run)
   }
   emit('jump', perfect)
 }
+// About to touch down: a press now is meant for the landing, not the wings.
+function landing(run) {
+  const floor = run.vy < 0 && support(run)
+  return floor && floor.top > run.y + run.vy * BUFFER
+}
+function flap(run, emit) {
+  run.flaps--
+  run.vy = JUMP
+  run.cut = true
+  run.slammed = false
+  emit('flap')
+}
 export function jump(run, held = true, emit = () => {}) {
+  if (run.rescue) return
   run.held = held
   if (run.grounded || run.wall || run.coyote > 0) leap(run, emit)
+  else if (left(run, 'wings') && run.flaps > 0 && !landing(run)) flap(run, emit)
   else run.buffer = BUFFER
 }
 export function release(run) {
   run.held = false
 }
 export function duck(run, emit = () => {}) {
+  if (run.rescue) return
   if (run.grounded) {
     run.slide = 0.55
     emit('slide')
@@ -168,8 +208,8 @@ export function duck(run, emit = () => {}) {
 function land(run, cell, emit) {
   run.y = cell.top
   run.wall = 0
-  run.shifts = AIR_SHIFTS
   run.cut = false
+  run.flaps = 1
   if (!run.touched.has(cell.id)) {
     run.touched.set(cell.id, run.time)
     if (cell.kind === 'post') {
@@ -178,7 +218,7 @@ function land(run, cell, emit) {
     }
   }
   if (cell.kind === 'slime') {
-    run.vy = BOUNCE
+    run.vy = left(run, 'moon') ? BOUNCE * 0.8 : BOUNCE
     run.grounded = run.slammed = false
     return emit('bounce')
   }
@@ -189,7 +229,82 @@ function land(run, cell, emit) {
   run.slammed = false
   if (run.buffer > 0) leap(run, emit)
 }
+function spareLife(run) {
+  if (run.spare) run.score += 100 * multiplier(run)
+  run.spare = true
+}
+function pocket(run, emit) {
+  const pull = left(run, 'magnet')
+  const { rows } = run.course
+  for (let i = run.row; rows[i]?.z0 < run.z + (pull ? 5 : 0.4); i++)
+    for (const coin of rows[i].coins ?? []) {
+      const ahead = coin.z - run.z,
+        up = coin.y - run.y,
+        aside = Math.abs(coin.x - run.x)
+      const close = pull
+        ? ahead < 5 && aside < 3.5
+        : Math.abs(ahead) < 0.4 && aside < 0.6 && up > -0.4 && up < 1.9
+      if (!close || run.taken.has(coin)) continue
+      run.taken.add(coin)
+      run.coins++
+      run.score += 5 * multiplier(run)
+      emit('coin', coin)
+      if (run.coins % LIFE) continue
+      spareLife(run)
+      emit('power', 'spare')
+    }
+}
+// A skywalk holds on past its time until there is a real floor to run on.
+function holdBridge(run) {
+  if (!run.bridge || run.bridge - run.time > 2 * STEP) return
+  const lane = Math.round(run.x)
+  const { rows } = run.course
+  let ahead = run.row
+  while (rows[ahead + 1]?.z0 < run.z + run.speed * 0.35) ahead++
+  if (blockAt(run, lane) && blockAt(run, lane, ahead)) run.bridge = 0
+  else run.bridge = run.time + 2 * STEP
+}
+function collect(run, emit) {
+  const item = run.course.rows[run.row].item
+  if (!item || item === run.got || Math.abs(run.z - item.z) > 0.6) return
+  if (Math.abs(run.x - item.lane) > 0.6 || Math.abs(run.y + 0.7 - item.y) > 1.2) return
+  run.got = item
+  const { kind } = item
+  if (kind === 'spare') {
+    spareLife(run)
+  } else run[kind] = run.time + LASTS[kind]
+  if (kind === 'fever') {
+    run.flow = MAX_FLOW
+    run.flowUntil = run.fever
+  }
+  if (kind === 'bridge') run.y = Math.max(run.y, 0)
+  emit('power', kind)
+}
+
+// Every section opens on full-width floor, so there is always one ahead.
+function refuge(run) {
+  const open = (row) => row?.cells.every((cell) => cell?.kind === 'solid' && !cell.top)
+  const { rows } = run.course
+  for (let i = run.row; i < rows.length; i++)
+    if (rows[i].z0 > run.z + 12 && open(rows[i]) && open(rows[i + 1])) return rows[i]
+  return null
+}
+// A spare life flies the runner over the rest of the section. No points for it.
+function fly(run, emit) {
+  run.z += run.speed * 1.8 * STEP
+  while (run.course.rows[run.row].z1 <= run.z) run.row++
+  run.y = Math.min(run.y + 15 * STEP, 3.4, Math.max(0, (run.rescue.z0 - run.z) * 0.7))
+  if (run.z < run.rescue.z0) return
+  run.rescue = null
+  land(run, cellAt(run, run.lane), emit)
+}
 function crash(run, reason, emit) {
+  const rescue = run.spare && refuge(run)
+  if (rescue) {
+    Object.assign(run, { rescue, spare: false, grounded: false, slammed: false })
+    Object.assign(run, { wall: 0, slide: 0, vy: 0, coyote: 0, buffer: 0, flow: 0, fever: 0, wish: 0 })
+    return emit('rescue')
+  }
   run.over = reason
   emit('over', reason)
 }
@@ -225,7 +340,8 @@ export function step(run, emit = () => {}) {
   run.slide = Math.max(0, run.slide - dt)
   run.buffer = Math.max(0, run.buffer - dt)
   run.coyote = Math.max(0, run.coyote - dt)
-  run.x += clamp(run.lane - run.x, -9 * dt, 9 * dt)
+  run.x += clamp(run.lane - run.x, -STRAFE * dt, STRAFE * dt)
+  if (run.rescue) return fly(run, emit)
 
   const distance = run.speed * dt
   run.z += distance
@@ -233,8 +349,11 @@ export function step(run, emit = () => {}) {
   while (run.course.rows[run.row].z1 <= run.z) {
     run.row++
     enter(run, emit)
-    if (run.over) return
+    if (run.over || run.rescue) return
   }
+  collect(run, emit)
+  pocket(run, emit)
+  holdBridge(run)
 
   if (run.grounded) {
     const floor = support(run)
@@ -266,7 +385,7 @@ export function step(run, emit = () => {}) {
     }
   }
   if (run.cut && !run.held && run.vy > HOP) run.vy = HOP
-  run.vy -= (run.wall ? 4 : GRAVITY) * dt
+  run.vy -= (run.wall ? 4 : left(run, 'moon') && !run.slammed ? MOON : GRAVITY) * dt
   const before = run.y
   run.y += run.vy * dt
   if (run.vy <= 0) {

@@ -8,6 +8,8 @@ import { createBoard } from './chess/board.js'
 import { createNet } from './chess/net.js'
 import { createSession } from './chess/session.js'
 import { createLedge } from './games/ledge/index.js'
+import { createLobby, parseName } from './lobby.js'
+import { lobbyPanel } from './lobby-panel.js'
 import { physicsPanel } from './debug.js'
 import { createScene } from './scene.js'
 import { STEP, GRAVITY, approach, clamp, input, newRun, populate, step, terrain } from './physics.js'
@@ -66,9 +68,10 @@ function savedGame() {
     return null
   }
 }
+// Local development has its own lobby, away from the live arcade.
+const net = createNet({ prefix: 'tbl-6f1e93c2ab/' + (import.meta.env.DEV ? 'dev/' : 'v1/') })
 const chess = createSession({
-  // Local development has its own lobby, away from the live arcade.
-  net: createNet({ prefix: 'tbl-6f1e93c2ab/' + (import.meta.env.DEV ? 'dev/' : 'v1/') }),
+  net,
   saved: savedGame(),
   save(value) {
     try {
@@ -102,6 +105,29 @@ function tableState() {
   if (chess.count('seek')) return { seats: 1, label: 'PLAY ME!' }
   return { seats: chess.count('play') > 1 ? 2 : 0 }
 }
+let playerName = parseName(read('name')) || 'PLAYER ' + Math.floor(10 + Math.random() * 90)
+const lobby = createLobby({
+  net,
+  name: () => playerName,
+  look: () => look,
+  mine() {
+    const { x, y, facing, walking, back } = room.player
+    return {
+      where: screen,
+      x: Math.round(x),
+      y: Math.round(y),
+      facing,
+      walking: walking && screen === 'arcade',
+      back: Boolean(back),
+      run: machine?.report?.() ?? null,
+    }
+  },
+  emit(kind) {
+    const [from, to] = kind === 'join' ? [523, 784] : [440, 294]
+    note(from, from, 0.12, 0.03)
+    note(to, to, 0.2, 0.03, 0.1)
+  },
+})
 let control = null
 let screen = 'arcade'
 let currentHash
@@ -128,6 +154,7 @@ const room = createRoom(
   },
   tableState,
   () => look,
+  () => (lobby.active ? lobby.members() : []),
 )
 const state = { time: 0, mode: 'ready' }
 function reset() {
@@ -247,13 +274,14 @@ function navigate() {
   else chess.stand()
   machine = null
   if (screen === 'chess') machine = createBoard(canvas, note, chess)
-  else if (screen === 'ledge') machine = createLedge(canvas, { note, read, store })
+  else if (screen === 'ledge') machine = createLedge(canvas, { note, read, store, party: lobby, look: () => look })
   else if (screen === 'closet')
     machine = createCloset(canvas, note, {
       get: () => look,
       set(value) {
         look = value
         store('look', JSON.stringify(look))
+        lobby.hello()
       },
       done: back,
     })
@@ -286,6 +314,24 @@ function back() {
 el('back').onclick = back
 window.addEventListener('hashchange', navigate)
 navigate()
+const lobbyBox = lobbyPanel({
+  lobby,
+  name: () => playerName,
+  rename(value) {
+    if (!value || value === playerName) return
+    playerName = value
+    store('name', value)
+    lobby.hello()
+  },
+})
+// Guests do not all arrive on the same spot.
+if (lobby.active) room.player.x += (Math.random() - 0.5) * 170
+setInterval(lobby.tick, 75)
+window.addEventListener('pagehide', lobby.leave)
+// Coming back from the browser's page cache, after leaving on the way out.
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) lobby.join(new URLSearchParams(location.search).get('lobby'))
+})
 
 function press(id) {
   // The previous press must be released, but a fresh press can retry immediately.
@@ -319,6 +365,7 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault()
   document.activeElement?.blur()
   canvas.setPointerCapture(e.pointerId)
+  lobbyBox.toggle(false)
   if (screen === 'arcade') return room.pointer(e)
   if (machine) {
     unlock()
@@ -339,11 +386,13 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 window.addEventListener('keydown', (e) => {
   if (e.altKey || e.metaKey || e.ctrlKey) return
   if (e.code === 'Escape') {
-    if (debug.visible()) debug.toggle(false)
+    if (lobbyBox.visible()) lobbyBox.toggle(false)
+    else if (debug.visible()) debug.toggle(false)
     else if (screen !== 'arcade') back()
     return
   }
-  if (e.target instanceof HTMLInputElement && e.code.startsWith('Arrow')) return
+  if (e.target instanceof HTMLInputElement && (e.target.type === 'text' || e.code.startsWith('Arrow')))
+    return
   if (e.target instanceof HTMLButtonElement && e.code === 'Enter') return
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
   if (e.repeat) return

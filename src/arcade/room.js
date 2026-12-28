@@ -37,7 +37,7 @@ function badge(c, m, t) {
   text(c, { dylan: 'SOON', closet: 'STYLE' }[m.type] ?? 'PLAY', x, y, 6, '#301043')
 }
 
-function minimap(c, map, player, camera, remaining, path) {
+function minimap(c, map, player, camera, remaining, path, others) {
   const { x, y, w, h } = map
   c.save()
   c.translate(x, y)
@@ -75,6 +75,8 @@ function minimap(c, map, player, camera, remaining, path) {
     c.arc(goal.x * sx, goal.y * sy, 2.3, 0, 2 * Math.PI)
     c.stroke()
   }
+  c.fillStyle = '#ff7ac8'
+  for (const o of others) c.fillRect(o.x * sx - 1.5, o.y * sy - 1.5, 3, 3)
   c.fillStyle = ink
   c.beginPath()
   c.arc(player.x * sx, player.y * sy, 3.4, 0, 2 * Math.PI)
@@ -92,6 +94,7 @@ export function createRoom(
   chime,
   chess = () => ({ seats: 0 }),
   look = () => original,
+  friends = () => [],
 ) {
   const c = canvas.getContext('2d')
   const player = { x: hall.w / 2, y: hall.spawn, facing: 1, walking: false }
@@ -280,7 +283,7 @@ export function createRoom(
     const { w, h, scale, small, map } = hud
     c.setTransform(scale, 0, 0, scale, 0, 0)
     hunt.counter(c, small)
-    minimap(c, map, player, camera, hunt.remaining, path)
+    minimap(c, map, player, camera, hunt.remaining, path, friends())
     if (touch?.drag) {
       const { start, end } = touch,
         a = Math.atan2(end.y - start.y, end.x - start.x)
@@ -334,9 +337,14 @@ export function createRoom(
     const visible = locations.filter(
       (o) => o.x + o.w / 2 + 30 > x && o.x - o.w / 2 - 30 < x + w && o.y + 32 > y && o.top - 25 < y + h,
     )
-    for (const item of [...visible, player, cat].sort((a, b) => a.y - b.y)) {
+    const others = friends().filter((p) => p.x > x - 30 && p.x < x + w + 30 && p.y > y - 10 && p.y < y + h + 60)
+    for (const item of [...visible, ...others, player, cat].sort((a, b) => a.y - b.y)) {
       if (item === player) {
         character(c, player, time, hunt.won, outfit(look()))
+        continue
+      }
+      if (item.look) {
+        character(c, item, time, true, outfit(item.look))
         continue
       }
       if (item === cat) {
@@ -354,6 +362,11 @@ export function createRoom(
           regular(c, item, time)
       } else prop(c, item, time)
       c.restore()
+    }
+    // Names go on top of the furniture. Someone at a cabinet shows what they are playing.
+    for (const p of others) {
+      text(c, p.name, p.x, p.y - 52, 6.5, '#ffb3e1')
+      if (p.where !== 'arcade') text(c, p.where.toUpperCase(), p.x, p.y - 61, 5, '#94ffe9')
     }
     if (reaction) {
       const { item, life } = reaction
@@ -377,5 +390,5 @@ export function createRoom(
     path = []
     mouse = touch = hover = null
   }
-  return { draw, pointer, move, release, key, clear }
+  return { draw, pointer, move, release, key, clear, player }
 }

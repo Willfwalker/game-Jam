@@ -63,6 +63,18 @@
         </div>
         <div class="ml-auto flex gap-2.5 sm:gap-4">
           <button
+            id="lobby-open"
+            aria-label="Lobby"
+            aria-expanded="false"
+            aria-controls="lobby-panel"
+            class="pointer-events-auto flex h-10 min-w-10 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-[#b9a1ff]/60 bg-[#241653]/70 px-2 text-[0.625rem] shadow-[0_3px_0_#0c072b] transition hover:border-white hover:bg-[#493492] active:translate-y-0.5 sm:h-12 sm:min-w-12 sm:text-xs"
+          >
+            <svg class="w-5 sm:w-6" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path d="M5 3h4v1h1v4H9v1H5V8H4V4h1zM3 10h8v1h1v1h1v5H1v-5h1v-1h1zM13 4h3v1h1v3h-1v1h-3V8h-1V5h1zM14 10h3v1h1v1h1v5h-4v-6h-1z" />
+            </svg>
+            <span id="lobby-count" class="text-amber-200 empty:hidden"></span>
+          </button>
+          <button
             id="sound"
             aria-label="Mute sound"
             class="pointer-events-auto grid size-10 cursor-pointer place-items-center rounded-lg border-2 border-[#b9a1ff]/60 bg-[#241653]/70 shadow-[0_3px_0_#0c072b] transition hover:border-white hover:bg-[#493492] active:translate-y-0.5 sm:size-12"
@@ -137,6 +149,62 @@
           /></svg
         ><span class="hidden sm:inline">DEBUG</span>
       </button>
+      <section
+        id="lobby-panel"
+        hidden
+        aria-label="Lobby"
+        class="absolute right-[4vw] top-[max(12dvh,6rem)] max-h-[75dvh] w-80 max-w-[92vw] touch-auto overflow-auto rounded-xl border-2 border-violet-400 bg-[#120c36]/95 p-4 text-[0.68rem] leading-relaxed shadow-xl sm:p-5"
+      >
+        <div class="flex items-center justify-between text-xs">
+          <h2 class="text-amber-200">LOBBY</h2>
+          <button id="lobby-close" aria-label="Close lobby" class="cursor-pointer p-1 hover:text-pink-400">X</button>
+        </div>
+        <label for="lobby-name" class="mt-4 block text-violet-200">YOUR NAME</label>
+        <input
+          id="lobby-name"
+          type="text"
+          maxlength="10"
+          autocomplete="off"
+          spellcheck="false"
+          class="mt-1 w-full rounded border-2 border-violet-500 bg-[#0c0728] px-3 py-2.5 text-xs uppercase select-text focus:border-white focus:outline-none"
+        />
+        <div id="lobby-out">
+          <button id="lobby-create" class="mt-4 w-full cursor-pointer rounded bg-pink-600 px-3 py-3.5 hover:bg-pink-500">
+            CREATE A LOBBY
+          </button>
+          <form id="lobby-form" class="mt-4">
+            <label for="lobby-input" class="block text-violet-200">OR JOIN WITH A CODE</label>
+            <div class="mt-1 flex gap-2">
+              <input
+                id="lobby-input"
+                type="text"
+                maxlength="8"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                class="w-full min-w-0 rounded border-2 border-violet-500 bg-[#0c0728] px-3 py-2.5 text-xs uppercase select-text focus:border-white focus:outline-none"
+              />
+              <button class="cursor-pointer rounded border-2 border-violet-400 px-3 hover:bg-violet-800">JOIN</button>
+            </div>
+            <p id="lobby-error" hidden role="alert" class="mt-2 text-pink-400">CODES HAVE 5 LETTERS OR NUMBERS</p>
+          </form>
+        </div>
+        <div id="lobby-in" hidden>
+          <p class="mt-4 text-violet-200">CODE</p>
+          <p id="lobby-code" class="mt-1 text-2xl tracking-widest text-cyan-300 select-text"></p>
+          <button id="lobby-copy" class="mt-3 w-full cursor-pointer rounded bg-pink-600 px-3 py-3.5 hover:bg-pink-500">
+            COPY INVITE LINK
+          </button>
+          <ul id="lobby-list" class="mt-4 space-y-2"></ul>
+          <p id="lobby-status" class="mt-4 text-amber-200"></p>
+          <button
+            id="lobby-leave"
+            class="mt-4 cursor-pointer rounded border border-violet-400 px-3 py-3 text-[0.6rem] hover:bg-violet-800"
+          >
+            LEAVE LOBBY
+          </button>
+        </div>
+      </section>
       <section
         id="settings"
         hidden

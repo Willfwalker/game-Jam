@@ -23,6 +23,46 @@ const cells = {
   b: { kind: 'bar', top: 0 },
   W: { kind: 'wall', top: 4.5 },
 }
+export const POWERS = ['wings', 'slow', 'fever', 'spare', 'magnet', 'moon', 'bridge']
+export const canHold = (cell) => !!cell && cell.kind !== 'bar' && cell.kind !== 'wall'
+// Lay a line of coins along one way through some rows, starting near a lane:
+// low along the floor and under bars, in an arc over gaps, and beside walls.
+export function layCoins(rows, lane) {
+  const nearest = (row, test) => {
+    const lanes = row.cells.flatMap((cell, i) => (cell && test(cell) ? [i] : []))
+    return lanes.sort((a, b) => Math.abs(a - lane) - Math.abs(b - lane))[0]
+  }
+  const drop = (row, x, y) => {
+    if (row.item && Math.abs(row.item.lane - x) < 0.6) return
+    row.coins = [{ x, y, z: (row.z0 + row.z1) / 2 }]
+  }
+  let last
+  rows.forEach((row, i) => {
+    const next = nearest(row, canHold) ?? nearest(row, (cell) => cell.kind === 'bar')
+    if (next === undefined) return
+    const cell = row.cells[next]
+    drop(row, next, cell.top + 0.5)
+    const gap = last ? rows.slice(last.i + 1, i) : []
+    const walled = gap.some((r) => nearest(r, (c) => c.kind === 'wall') !== undefined)
+    for (const r of gap) {
+      const wall = nearest(r, (c) => c.kind === 'wall')
+      if (wall !== undefined) drop(r, wall + (wall > 3 ? -1 : 1), 1.4)
+      if (walled) continue
+      const t = ((r.z0 + r.z1) / 2 - last.row.z1) / (row.z0 - last.row.z1)
+      const rise = (last.cell.kind === 'slime' ? 4.2 : 1.2) * 4 * t * (1 - t)
+      const floor = last.cell.top + (cell.top - last.cell.top) * t
+      drop(r, lane + (next - lane) * t, floor + 0.8 + rise)
+    }
+    lane = next
+    last = { row, i, cell }
+  })
+}
+export const powerUp = (row, lane, kind) => ({
+  kind,
+  lane,
+  y: row.cells[lane].top + 0.9,
+  z: (row.z0 + row.z1) / 2,
+})
 const pad = '0000000 0000000 0000000 '
 const section = (name, tier, map) => ({ name, tier, rows: (pad + map).split(/\s+/) })
 
@@ -191,7 +231,11 @@ export const sections = [
 
 export function createCourse({ seed = 1, playlist, offset = 0 } = {}) {
   const random = randomStream(seed)
+  // A stream of its own, so power-ups never change the layout.
+  const luck = randomStream(seed + 7919)
   const rows = []
+  let due = 70,
+    lastPower
   let ids = 0,
     recent = []
 
@@ -226,12 +270,31 @@ export function createCourse({ seed = 1, playlist, offset = 0 } = {}) {
     recent = [pick, ...recent].slice(0, 3)
     return pick
   }
+  // Once one is due, float a power-up over some block of the newest section.
+  function stock(from) {
+    if (rows.at(-1).z1 < due) return
+    const spots = []
+    for (const row of rows.slice(from + 3))
+      row.cells.forEach((cell, lane) => canHold(cell) && spots.push([row, lane]))
+    const [row, lane] = spots[Math.floor(luck() * spots.length)]
+    const kinds = POWERS.filter((kind) => kind !== lastPower)
+    lastPower = kinds[Math.floor(luck() * kinds.length)]
+    row.item = powerUp(row, lane, lastPower)
+    due = row.z1 + 90 + luck() * 60
+  }
   append(pad.trim().split(' '), false)
   append(pad.trim().split(' '), false)
   return {
     rows,
     extend(z) {
-      while (rows.at(-1).z1 < z) append(next().rows, !playlist && random() < 0.5)
+      while (rows.at(-1).z1 < z) {
+        const from = rows.length
+        append(next().rows, !playlist && random() < 0.5)
+        if (playlist) continue
+        stock(from)
+        // The last pad row is where the first jump starts.
+        if (luck() < 0.7) layCoins(rows.slice(from + 2), Math.floor(luck() * LANES))
+      }
     },
   }
 }

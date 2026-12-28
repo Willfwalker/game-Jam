@@ -1,29 +1,47 @@
-import { STEP, duck, jump, newRun, release, steer, step } from './run.js'
+import { STEP, duck, jump, newRun, release, steer, step, tempo } from './run.js'
 import { createView } from './draw.js'
+import { createRace } from './race.js'
 
 const LOCK = 0.3 // A panicked last press should not skip the result.
 const SWIPE = 24
+const powers = {
+  wings: ['WINGS: JUMP IN MIDAIR', '#c9f6ff'],
+  slow: ['SLOW-MO', '#a9b8ff'],
+  fever: ['FEVER: DOUBLE SCORE', '#ffe773'],
+  spare: ['SPARE LIFE', '#ff9dbb'],
+  magnet: ['COIN MAGNET', '#ff8a7a'],
+  moon: ['MOON GRAVITY', '#e4dcff'],
+  bridge: ['SKYWALK: RUN ON AIR', '#a5ffe4'],
+}
 const directions = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }
 const jumps = ['Space', 'ArrowUp', 'KeyW', 'Enter']
 const ducks = ['ArrowDown', 'KeyS']
 
-export function createLedge(canvas, { note, read, store }) {
+export function createLedge(canvas, { note, read, store, party, look }) {
   const view = createView(canvas)
   const game = {
     mode: 'ready',
     best: Number(read('ledge')) || 0,
     touch: matchMedia('(pointer: coarse)').matches,
     particles: [],
+    pulled: [],
     tags: [],
+    rivals: [],
+    table: null,
+    wait: 0,
   }
   const held = new Set()
+  // While in a lobby, every run is a race against whoever else is here.
+  let race = null
   let run, swipe
   let time = 0,
-    behind = 0
+    behind = 0,
+    chain = 0,
+    chained = 0
 
-  function reset(mode) {
-    run = newRun({ seed: Math.floor(Math.random() * 2 ** 31) })
-    Object.assign(game, { mode, dead: 0, record: false, particles: [], tags: [], fresh: true })
+  function reset(mode, seed = Math.floor(Math.random() * 2 ** 31)) {
+    run = newRun({ seed })
+    Object.assign(game, { mode, dead: 0, record: false, particles: [], pulled: [], tags: [], fresh: true })
     held.clear()
     swipe = null
     behind = 0
@@ -44,7 +62,7 @@ export function createLedge(canvas, { note, read, store }) {
         color,
       })
   }
-  const tag = (text, color) => (game.tags = [{ text, color, life: 1 }])
+  const tag = (text, color, life = 1) => (game.tags = [{ text, color, life }])
   function emit(kind, data) {
     if (kind === 'jump') {
       if (!data) return note(230, 400, 0.12, 0.03)
@@ -65,6 +83,28 @@ export function createLedge(canvas, { note, read, store }) {
       note(988, 988, 0.12, 0.035)
       note(1319, 1319, 0.25, 0.035, 0.08)
       tag('+' + data, '#ffe773')
+    } else if (kind === 'coin') {
+      // Coins in a row climb in pitch.
+      chain = time - chained < 0.7 ? Math.min(chain + 1, 12) : 0
+      chained = time
+      const hz = 988 * 2 ** (chain / 12)
+      note(hz, hz, 0.06, 0.018, 0, 'triangle')
+      note(hz * 1.335, hz * 1.335, 0.14, 0.018, 0.05, 'triangle')
+      if (data.z - run.z > 0.5 || Math.abs(data.x - run.x) > 0.7)
+        game.pulled.push({ ...data, life: 1 })
+      else dust(3, '#ffdf5a', 2)
+    } else if (kind === 'power') {
+      const [text, color] = powers[data]
+      ;[523, 659, 784, 1047].forEach((hz, i) => note(hz, hz, 0.18, 0.04, i * 0.06, 'triangle'))
+      dust(20, color, 4)
+      tag(text, color, 2.2)
+    } else if (kind === 'flap') {
+      note(420, 840, 0.16, 0.04, 0, 'triangle')
+      dust(10, '#c9f6ff', 3)
+    } else if (kind === 'rescue') {
+      note(130, 1040, 0.7, 0.06, 0, 'triangle')
+      dust(26, '#ff9dbb', 4)
+      tag('SAVED!', '#ff9dbb', 1.6)
     } else if (kind === 'wall') note(300, 520, 0.2, 0.025, 0, 'triangle')
     else if (kind === 'slide') note(420, 160, 0.22, 0.02, 0, 'triangle')
     else if (kind === 'slam') note(520, 110, 0.14, 0.035)
@@ -85,19 +125,51 @@ export function createLedge(canvas, { note, read, store }) {
   // Returns true if the press was spent on a menu instead of a move.
   function advance() {
     if (game.mode === 'play') return false
+    if (race) {
+      if (game.finished && (game.mode !== 'over' || game.dead > LOCK)) race.start()
+      return true
+    }
     if (game.mode === 'paused') game.mode = 'play'
     else if (game.mode === 'ready') game.mode = 'play'
     else if (game.dead > LOCK) reset('play')
     return true
   }
   function pause() {
-    if (game.mode !== 'play') return
-    game.mode = 'paused'
+    if (game.mode !== 'play' && game.mode !== 'count') return
     held.clear()
     steer(run, 0)
     release(run)
     swipe = null
+    if (!race) game.mode = 'paused'
+    // A race cannot wait for a hidden tab, which no longer runs at all.
+    else if (document.hidden) {
+      run.over = 'LEFT THE RACE'
+      emit('over', run.over)
+    }
   }
+  function follow() {
+    if (Boolean(party?.active) !== Boolean(race)) {
+      race = party?.active ? createRace(party) : null
+      Object.assign(game, { table: null, rivals: [], finished: false })
+      reset('ready')
+    }
+    if (!race) return
+    const started = race.poll()
+    if (started) {
+      reset(started.entered ? 'count' : 'watch', started.seed)
+      if (started.entered) run.lane = run.x = race.lane
+    }
+    if (game.mode === 'count') {
+      const before = Math.ceil(game.wait)
+      game.wait = race.wait
+      if (game.wait <= 0) {
+        game.mode = 'play'
+        note(784, 784, 0.35, 0.05, 0, 'triangle')
+      } else if (Math.ceil(game.wait) !== before) note(392, 392, 0.12, 0.04, 0, 'triangle')
+    }
+    Object.assign(game, race.look(run, Boolean(run.over), 'YOU'))
+  }
+  let watched = false
 
   return {
     key(code, down) {
@@ -135,7 +207,7 @@ export function createLedge(canvas, { note, read, store }) {
       if (!swipe || game.mode !== 'play') return
       const dx = e.clientX - swipe.x,
         dy = e.clientY - swipe.y
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < (swipe.used ? SWIPE * 1.7 : SWIPE)) return
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < (swipe.used ? SWIPE * 1.2 : SWIPE)) return
       Object.assign(swipe, { x: e.clientX, y: e.clientY, used: true })
       if (Math.abs(dx) > Math.abs(dy)) {
         steer(run, Math.sign(dx), emit)
@@ -148,10 +220,13 @@ export function createLedge(canvas, { note, read, store }) {
       swipe = null
     },
     blur: pause,
+    // What the others in the lobby get to see.
+    report: () => race?.report(run, Boolean(run.over)) ?? null,
     draw(dt) {
       time += dt
+      follow()
       if (game.mode === 'play') {
-        behind += dt
+        behind += dt * tempo(run)
         while (behind >= STEP) {
           behind -= STEP
           step(run, emit)
@@ -170,11 +245,26 @@ export function createLedge(canvas, { note, read, store }) {
           p.z += p.vz * dt
           p.vy -= 9 * dt
         }
+        for (const coin of game.pulled) coin.life -= dt * 5
+        game.pulled = game.pulled.filter((coin) => coin.life > 0)
         for (const t of game.tags) t.life -= dt * 1.6
         game.particles = game.particles.filter((p) => p.life > 0)
         game.tags = game.tags.filter((t) => t.life > 0)
       }
-      view.draw(run, game, time, dt, game.mode === 'play' ? behind * run.speed : 0)
+      const watching =
+        race && game.rivals.length && (game.mode === 'watch' || (game.mode === 'over' && game.dead > 1.6))
+      if (watched && !watching) game.fresh = true
+      watched = Boolean(watching)
+      if (watching) {
+        const { run: seen, member, changed } = race.watch(game.rivals, dt)
+        const rivals = game.rivals.filter((m) => m !== member)
+        const scene = { ...game, rivals, mode: 'watch', watching: member.name, fresh: changed || game.fresh }
+        Object.assign(scene, { particles: [], pulled: [], tags: [], look: member.look })
+        view.draw(seen, scene, time, dt, 0)
+      } else {
+        game.look = race ? look() : null
+        view.draw(run, game, time, dt, game.mode === 'play' ? behind * run.speed : 0)
+      }
       game.fresh = false
     },
   }

@@ -1,9 +1,10 @@
+import { outfit, wearsHat } from '../../arcade/look.js'
 import { light, sprite } from '../../arcade/art.js'
 import { clamp } from '../../physics.js'
 import { gradient, randomStream } from '../../sky.js'
 import { label, prompt } from '../../title.js'
-import { LANES } from './course.js'
-import { BAR, FUSE, MAX_FLOW, fallen, multiplier, support } from './run.js'
+import { LANES, POWERS } from './course.js'
+import { BAR, FUSE, LASTS, LIFE, MAX_FLOW, fallen, left, multiplier, support } from './run.js'
 
 const HAZE = [236, 160, 170]
 const VIEW = 74 // How far ahead blocks fade in from the haze.
@@ -69,8 +70,23 @@ const colors = {
 // Painted once per scarf colour at one pixel each, then scaled up whole,
 // so no seams show between the pixels.
 const stamps = new Map()
-function stamp(c, pixels, scarf, x, y, s) {
-  const key = scarf + pixels.join()
+const darker = (hex) =>
+  '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.66).toString(16).padStart(2, '0')).join('')
+// In a lobby everyone runs in the outfit from their closet.
+const kits = new WeakMap()
+function kit(look) {
+  if (!look) return colors
+  let value = kits.get(look)
+  if (!value) {
+    const { r, d, j, b, s, n } = outfit(look).colors
+    const [h, dark] = wearsHat(look) ? [r, d] : [j, darker(j)]
+    value = { k: colors.k, h, d: dark, b, s, p: n }
+    kits.set(look, value)
+  }
+  return value
+}
+function stamp(c, pixels, colors, scarf, x, y, s) {
+  const key = Object.values(colors).join() + scarf + pixels.join()
   let image = stamps.get(key)
   if (!image) {
     image = document.createElement('canvas')
@@ -81,6 +97,62 @@ function stamp(c, pixels, scarf, x, y, s) {
   }
   c.imageSmoothingEnabled = false
   c.drawImage(image, x * s, y * s, image.width * s, image.height * s)
+}
+const icons = {
+  wings: {
+    glow: '#8fe9ff',
+    pixels: ['.........', 'ww.....ww', 'www...www', 'wwww.wwww', '.wwwwwww.', '.ww.w.ww.', '....w....'],
+  },
+  slow: {
+    glow: '#8c9dff',
+    pixels: ['wwwwwww', '.wcccw.', '..wcw..', '...w...', '..w.w..', '.wcccw.', 'wwwwwww'],
+  },
+  fever: {
+    glow: '#ffc53d',
+    pixels: ['....ww.', '...yy..', '..yyw..', '.yyyyy.', '..wyy..', '..yy...', '.ww....'],
+  },
+  spare: {
+    glow: '#ff6d97',
+    pixels: ['.rr.rr.', 'rwwrrrr', 'rwrrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'],
+  },
+  magnet: {
+    glow: '#ff6a5c',
+    pixels: ['ww...ww', 'rr...rr', 'rr...rr', 'rr...rr', 'rrr.rrr', '.rrrrr.', '..rrr..'],
+  },
+  moon: {
+    glow: '#cbbcff',
+    pixels: ['..www..', '.www...', 'www....', 'www....', 'www...w', '.wwwww.', '..www..'],
+  },
+  bridge: {
+    glow: '#6df5cb',
+    pixels: ['...g...', '..ggg..', '.ggggg.', '...g...', 'wwwwwww', 'g.g.g.g', 'wwwwwww'],
+  },
+}
+const coinPixels = ['..yyy..', '.ywwyo.', 'ywyyyoo', 'ywyyyoo', 'yyyyyoo', '.yyyoo.', '..ooo..']
+const inks = { w: '#ffffff', c: '#8c9dff', y: '#ffd84d', r: '#ff5d8c', g: '#6df5cb', o: '#e8902a' }
+// An icon centred on a point, on a dark plate so it reads against any block.
+function icon(c, kind, x, y, size) {
+  const { glow, pixels } = icons[kind]
+  const s = size / 11
+  c.fillStyle = glow
+  c.fillRect(x - size / 2, y - size / 2, size, size)
+  c.fillStyle = '#2a184f'
+  c.fillRect(x - size / 2 + s, y - size / 2 + s, size - 2 * s, size - 2 * s)
+  picture(c, pixels, x, y, s)
+}
+function picture(c, pixels, x, y, s, turn = 1) {
+  let image = stamps.get(pixels)
+  if (!image) {
+    image = document.createElement('canvas')
+    image.width = pixels[0].length
+    image.height = pixels.length
+    sprite(image.getContext('2d'), pixels, inks, 0, 0)
+    stamps.set(pixels, image)
+  }
+  const width = image.width * s * turn,
+    height = image.height * s
+  c.imageSmoothingEnabled = false
+  c.drawImage(image, x - width / 2, y - height / 2, width, height)
 }
 const crouch = body.slice(1, 4)
 
@@ -268,14 +340,58 @@ export function createView(canvas) {
     board(haze('#ff5470', depth), lane - 0.5, lane + 0.5, y1 - 0.14, y1, depth)
   }
 
-  function runner(run, game, time) {
+  function coin({ x, y, z }, time, size = 0.5) {
+    const depth = z - camZ
+    if (depth < 1) return
+    const turn = 0.25 + 0.75 * Math.abs(Math.cos(time * 4 + z * 0.4))
+    picture(c, coinPixels, px(x, depth), py(y, depth), ((focal / depth) * size) / 7, turn)
+  }
+  // The glass of a skywalk, only near the runner's feet. It flickers at the end.
+  function glass(run, row, time) {
+    const depth = row.z0 - camZ
+    const ahead = row.z0 - run.z
+    if (ahead > 14 || row.z1 - camZ < 1) return
+    const ending = left(run, 'bridge') < 1.2 && Math.sin(time * 30) > 0.3
+    const fade = c.globalAlpha
+    for (let lane = 0; lane < LANES; lane++) {
+      const cell = row.cells[lane]
+      const near = 1 - Math.max(0, ahead) / 16 - Math.abs(lane - run.x) / 3
+      if (near <= 0 || (cell && !fallen(run, cell))) continue
+      c.globalAlpha = near * (ending ? 0.25 : 0.7)
+      const z0 = Math.max(0.7, depth),
+        z1 = row.z1 - camZ
+      tile('#d9fff3', lane - 0.48, lane + 0.48, z0, z1 - 0.06, 0)
+      tile('#6df5cb', lane - 0.38, lane + 0.38, z0 + 0.12, z1 - 0.2, 0)
+    }
+    c.globalAlpha = fade
+  }
+
+  // Under a beam of light, to be spotted in time to plan a route.
+  function powerUp({ kind, lane, y, z }, time) {
+    const depth = z - camZ
+    if (depth < 1) return
+    const unit = focal / depth
+    const x = px(lane, depth),
+      mid = py(y + Math.sin(time * 4) * 0.08, depth)
+    const { glow } = icons[kind]
+    const fade = c.globalAlpha
+    c.globalAlpha = fade * 0.3
+    board(glow, lane - 0.16, lane + 0.16, y, y + 7, depth)
+    c.globalAlpha = fade
+    light(c, x, mid, unit * 1.1, glow, 0.55)
+    icon(c, kind, x, mid, unit * 0.85)
+  }
+
+  function runner(run, game, time, look) {
     const depth = run.z - camZ
-    const floor = support(run, 0.6)
+    const fade = c.globalAlpha
+    const wear = kit(look)
+    const floor = run.course && support(run, 0.6)
     if (floor && !run.over) {
       const size = 0.4 / (1 + Math.max(0, run.y - floor.top) * 0.2)
       c.globalAlpha = 0.45
       tile('#22103f', run.x - size, run.x + size, depth - size, depth + size, floor.top)
-      c.globalAlpha = 1
+      c.globalAlpha = fade
     }
     const unit = focal / depth
     const x = px(run.x, depth),
@@ -285,16 +401,36 @@ export function createView(canvas) {
     const scarf = heat > 0.7 ? '#ffe773' : heat > 0.3 ? '#ff9d4d' : '#ff5470'
     const stride = game.mode === 'ready' ? 0 : Math.sin(run.z * 2.1)
     if (heat) light(c, x, y - 9 * s, unit * (0.8 + heat), scarf, 0.25 + heat * 0.35)
+    if (run.spare || run.rescue) {
+      c.globalAlpha = run.rescue ? 0.9 : 0.6 + 0.2 * Math.sin(time * 5)
+      c.strokeStyle = '#ff9dbb'
+      c.lineWidth = Math.max(2, s)
+      c.beginPath()
+      c.arc(x, y - 9 * s, 13 * s, 0, Math.PI * 2)
+      c.stroke()
+      c.globalAlpha = fade
+    }
     c.save()
     c.translate(x, y)
     if (run.wall) c.rotate(-run.wall * 0.42)
     else if (!run.grounded) c.rotate((run.lane - run.x) * 0.2)
     if (run.over) c.rotate(game.dead * 5)
     const sliding = run.slide > 0
+    const wings = left(run, 'wings')
+    // Folded while running, spread in the air. They blink before they go.
+    if (wings && !sliding && (wings > 1.5 || Math.sin(time * 25) > 0)) {
+      const spread = run.grounded ? 0 : 3 + Math.sin(time * 18)
+      for (const dir of [-1, 1])
+        for (let i = 0; i < 4; i++) {
+          c.fillStyle = i % 2 ? '#c9f6ff' : '#ffffff'
+          const reach = (4 - i * 0.7) * 2 + spread
+          c.fillRect(dir < 0 ? (-5 - reach) * s : 5 * s, (-12 + i * 2 - spread * 0.6) * s, reach * s, 2.1 * s)
+        }
+    }
     if (sliding) {
-      stamp(c, head, scarf, -6, -10, s)
-      stamp(c, crouch, scarf, -6, -3, s)
-      c.fillStyle = colors.p
+      stamp(c, head, wear, scarf, -6, -10, s)
+      stamp(c, crouch, wear, scarf, -6, -3, s)
+      c.fillStyle = wear.p
       c.fillRect(-7 * s, -1.6 * s, 5 * s, 1.8 * s)
       c.fillRect(2 * s, -1.6 * s, 5 * s, 1.8 * s)
     } else {
@@ -304,13 +440,13 @@ export function createView(canvas) {
         const left = dir < 0 ? -4 : 1
         c.fillStyle = colors.k
         c.fillRect((left - 0.5) * s, (-4.5 - bob) * s, 4 * s, (4.5 + bob - lift) * s)
-        c.fillStyle = colors.p
+        c.fillStyle = wear.p
         c.fillRect(left * s, (-4.5 - bob) * s, 3 * s, (3.2 + bob - lift) * s)
         c.fillStyle = '#fff'
         c.fillRect(left * s, (-1.4 - lift) * s, 3 * s, 1.4 * s)
       }
-      stamp(c, body, scarf, -6, -11 - bob, s)
-      stamp(c, head, scarf, -6, -18 - bob, s)
+      stamp(c, body, wear, scarf, -6, -11 - bob, s)
+      stamp(c, head, wear, scarf, -6, -18 - bob, s)
     }
     // The scarf grows with flow, and whips back towards the camera.
     const ready = game.mode === 'ready'
@@ -324,8 +460,40 @@ export function createView(canvas) {
     c.restore()
   }
 
+  // Someone else in the race. See-through, so they never hide what is ahead.
+  function rival({ name, look, run }, me, time) {
+    const depth = run.z - camZ
+    if (depth < 1.5) return
+    const fade = c.globalAlpha
+    const blocking = run.z < me.z && Math.abs(run.x - me.x) < 0.9
+    c.globalAlpha = fade * (blocking ? 0.25 : 0.62)
+    const body = { ...run, lane: run.x, slide: run.slide ? 1 : 0, time: 0, wings: 0 }
+    runner(body, { mode: 'play', dead: 0 }, time, look)
+    c.globalAlpha = fade
+    const size = clamp((focal / depth) * 0.2, 7, 15)
+    label(c, name, px(run.x, depth), py(run.y + 1.85, depth), size, '#ffd9f0')
+  }
+  const textSize = () => clamp(Math.min(w * 0.03, h * 0.029), 11, 24)
+  function standings(game) {
+    const size = textSize() * 0.58,
+      narrow = w < 600
+    const x = w * 0.035,
+      y = game.mode === 'ready' ? h * 0.42 : h * (narrow ? 0.27 : 0.17)
+    const rows = game.table.slice(0, 8)
+    const width = size * 19
+    c.fillStyle = '#170c3b99'
+    c.fillRect(x, y, width, size * (rows.length * 1.9 + 1))
+    rows.forEach((p, i) => {
+      const line = y + size * (1.5 + i * 1.9)
+      const color = p.me ? '#ffe773' : p.out ? '#a99bcf' : '#ffffff'
+      label(c, p.name, x + size * (1 + p.name.length / 2), line, size, color)
+      const score = p.score === null ? 'READY' : String(p.score)
+      label(c, score, x + width - size * (1 + score.length / 2), line, size, color)
+    })
+  }
+
   function hud(run, game, time) {
-    const font = clamp(Math.min(w * 0.03, h * 0.029), 11, 24)
+    const font = textSize()
     const mid = w / 2
     const narrow = w < 600
     const top = h * 0.081 + (narrow ? 34 : 0)
@@ -337,7 +505,7 @@ export function createView(canvas) {
       const y = h * 0.2 + size * 1.2
       c.fillStyle = '#170c3b99'
       c.fillRect(0, y - font * 1.1, w, font * 2.2)
-      prompt(c, game.touch ? 'TAP TO RUN' : 'SPACE TO RUN', mid, y, font, time)
+      prompt(c, (game.touch ? 'TAP TO ' : 'SPACE TO ') + (game.table ? 'RACE' : 'RUN'), mid, y, font, time)
       const lines = game.touch
         ? ['SWIPE TO MOVE, JUMP, SLIDE', 'JUMP FROM THE BRIGHT EDGE']
         : ['ARROWS MOVE - HOLD JUMP TO GO FAR', 'JUMP FROM THE BRIGHT EDGE FOR FLOW']
@@ -349,7 +517,15 @@ export function createView(canvas) {
       return
     }
     label(c, String(Math.floor(run.score)), mid, top, font * 1.5)
-    label(c, 'BEST ' + game.best, mid, top + font * 1.7, font * 0.6, '#ffe9c4')
+    // Best score and coins share a line, centred as a pair.
+    const best = 'BEST ' + game.best,
+      coins = (run.coins % LIFE) + '/' + LIFE
+    const small = font * 0.6
+    const start = mid - ((best.length + coins.length + 4) * small) / 2
+    label(c, best, start + (best.length * small) / 2, top + font * 1.7, small, '#ffe9c4')
+    const purse = start + (best.length + 4) * small
+    picture(c, coinPixels, purse - small * 1.1, top + font * 1.7, font * 0.14)
+    label(c, coins, purse + (coins.length * small) / 2, top + font * 1.7, small, '#ffe773')
     if (run.flow) {
       const cell = font * 0.62
       const y = top + font * 2.7
@@ -359,24 +535,52 @@ export function createView(canvas) {
       }
       label(c, 'x' + multiplier(run), mid + cell * 8.4, y + cell * 0.35, font * 0.8, '#ffe773')
     }
+    const powers = POWERS.filter((kind) => (kind === 'spare' ? run.spare : left(run, kind)))
+    powers.forEach((kind, i) => {
+      const size = font * 1.7
+      const x = mid + (i - (powers.length - 1) / 2) * size * 1.35,
+        y = top + font * 4.7
+      icon(c, kind, x, y, size)
+      if (kind === 'spare') return
+      c.fillStyle = '#2a184f'
+      c.fillRect(x - size / 2, y + size * 0.58, size, size * 0.16)
+      c.fillStyle = icons[kind].glow
+      c.fillRect(x - size / 2, y + size * 0.58, (size * left(run, kind)) / LASTS[kind], size * 0.16)
+    })
     for (const tag of game.tags) {
       c.globalAlpha = clamp(tag.life * 3, 0, 1)
-      label(c, tag.text, mid, h * 0.47 - (1 - tag.life) * h * 0.06, font, tag.color)
+      label(c, tag.text, mid, h * 0.42 - Math.max(0, 1 - tag.life) * h * 0.06, font, tag.color)
       c.globalAlpha = 1
     }
     if (game.mode === 'play') return
+    if (game.mode === 'count') return label(c, String(Math.ceil(game.wait)), mid, h * 0.45, font * 4, '#ffe773')
+    const strip = (text, y) => {
+      c.fillStyle = '#170c3bb8'
+      c.fillRect(0, y - font * 1.4, w, font * 2.8)
+      label(c, text, mid, y, font * 0.85)
+    }
+    if (game.mode === 'watch') {
+      if (game.watching) return strip('WATCHING ' + game.watching, h * 0.93)
+      strip(game.finished ? 'THE RACE IS OVER' : 'A RACE IS ON', h * 0.45)
+      if (game.finished) prompt(c, (game.touch ? 'TAP ' : 'SPACE ') + 'TO RACE', mid, h * 0.59, font, time)
+      return
+    }
     const paused = game.mode === 'paused'
     c.globalAlpha = paused ? 1 : clamp(game.dead * 4, 0, 1)
     c.fillStyle = '#170c3bb8'
     c.fillRect(0, h * 0.36, w, h * 0.3)
-    label(c, paused ? 'PAUSED' : run.over, mid, h * 0.42, font * 1.9)
+    const first = game.table?.length > 1 && game.finished && game.table[0]
+    const title = paused ? 'PAUSED' : first ? (first.me ? 'YOU WIN!' : first.name + ' WINS!') : run.over
+    label(c, title, mid, h * 0.42, Math.min(font * 1.9, (w * 0.9) / title.length))
     if (!paused) {
       const record = game.record ? 'NEW BEST  ' : ''
       const meters = Math.floor(run.z) + 'M   ' + run.perfects + ' EDGE JUMPS'
-      label(c, record + meters, mid, h * 0.5, font * 0.75, '#ffe773')
+      label(c, record + meters, mid, h * 0.49, font * 0.75, '#ffe773')
+      label(c, run.coins + ' COINS', mid, h * 0.53, font * 0.75, '#ffe773')
     }
-    const verb = paused ? 'TO RESUME' : 'TO RETRY'
-    prompt(c, (game.touch ? 'TAP ' : 'SPACE ') + verb, mid, h * 0.59, font, time)
+    const verb = paused ? 'TO RESUME' : game.table ? 'TO RACE AGAIN' : 'TO RETRY'
+    if (game.table && !game.finished) label(c, 'OTHERS ARE STILL RUNNING', mid, h * 0.59, font * 0.75)
+    else prompt(c, (game.touch ? 'TAP ' : 'SPACE ') + verb, mid, h * 0.59, font, time)
     c.globalAlpha = 1
   }
 
@@ -410,9 +614,17 @@ export function createView(canvas) {
         const row = rows[i]
         c.globalAlpha = clamp((camZ + VIEW - row.z0) / 12, 0, 1)
         for (const lane of order) block(run, row, i, lane, time)
+        if (left(run, 'bridge')) glass(run, row, time)
+        for (const spot of row.coins ?? []) if (!run.taken.has(spot)) coin(spot, time)
+        if (row.item && row.item !== run.got) powerUp(row.item, time)
         c.globalAlpha = 1
-        if (i === run.row) runner(ahead, game, time)
+        for (const m of game.rivals) if (m.run.z >= row.z0 && m.run.z < row.z1) rival(m, run, time)
+        if (i === run.row) runner(ahead, game, time, game.look)
         for (const lane of order) if (row.cells[lane]?.kind === 'bar') bar(row, lane)
+      }
+      for (const { x, y, z, life } of game.pulled) {
+        const to = (from, end) => end + (from - end) * life
+        coin({ x: to(x, run.x), y: to(y, run.y + 0.8), z: to(z, ahead.z) }, time, 0.4)
       }
       for (const p of game.particles) {
         const depth = p.z - camZ
@@ -420,8 +632,15 @@ export function createView(canvas) {
         c.globalAlpha = clamp(p.life * 3, 0, 1)
         board(p.color, p.x - p.size, p.x + p.size, p.y - p.size, p.y + p.size, depth)
       }
+      const slow = Math.min(1, left(run, 'slow') / 0.6)
+      if (slow && !run.over) {
+        c.globalAlpha = 0.13 * slow
+        c.fillStyle = '#5468ff'
+        c.fillRect(0, 0, w, h)
+      }
       c.globalAlpha = 1
       hud(run, game, time)
+      if (game.table) standings(game)
     },
   }
 }

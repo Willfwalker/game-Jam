@@ -51,7 +51,7 @@ export function createParser(receive) {
 export function createNet({ urls = relays, prefix, Socket = WebSocket }) {
   const topics = new Set()
   const links = urls.map((url) => ({ url, up: false, retry: 1000 }))
-  let handler = () => {}
+  const handlers = new Set()
 
   const subscribe = (link, topic) => link.socket.send(packet(0x82, [0, 1, ...string(prefix + topic), 0]))
   function connect(link) {
@@ -102,7 +102,8 @@ export function createNet({ urls = relays, prefix, Socket = WebSocket }) {
         } catch {
           return
         }
-        if (message && typeof message === 'object') handler(topic.slice(prefix.length), message)
+        if (message && typeof message === 'object')
+          for (const handler of handlers) handler(topic.slice(prefix.length), message)
       }
     })
     socket.onopen = () => {
@@ -122,7 +123,7 @@ export function createNet({ urls = relays, prefix, Socket = WebSocket }) {
   for (const link of links) connect(link)
   return {
     listen(fn) {
-      handler = fn
+      handlers.add(fn)
     },
     subscribe(topic) {
       if (topics.has(topic)) return
